@@ -23,6 +23,8 @@ import {
 // Tách Three.js khỏi gói tải đầu: chỉ tải khi khách mở Studio
 const AquariumCustomizer = lazy(() => import('./components/AquariumCustomizer').then((m) => ({ default: m.AquariumCustomizer })));
 
+const AdminPayments = lazy(() => import('./components/AdminPayments').then((m) => ({ default: m.AdminPayments })));
+
 const SupplierPortal = lazy(() => import('./components/SupplierPortal').then((m) => ({ default: m.SupplierPortal })));
 
 export default function App() {
@@ -45,7 +47,7 @@ export default function App() {
     setShowSplash(false);
   };
 
-  const [pageView, setPageView] = useState<'store' | 'studio' | 'supplier'>('store');
+  const [pageView, setPageView] = useState<'store' | 'studio' | 'supplier' | 'admin'>('store');
   const [activeSection, setActiveSection] = useState('home');
   const [isHeroExploded, setIsHeroExploded] = useState(false);
   const [cart, setCart] = useState<CartItem[]>(loadCart);
@@ -104,8 +106,8 @@ export default function App() {
     if (target === 'customizer') {
       setPageView('studio');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (target === 'supplier') {
-      setPageView('supplier');
+    } else if (target === 'supplier' || target === 'admin') {
+      setPageView(target);
       window.scrollTo({ top: 0 });
     } else if (target === 'exploded') {
       setPageView('store');
@@ -216,6 +218,10 @@ export default function App() {
         ) : pageView === 'supplier' && currentUser?.role === 'SUPPLIER' ? (
           <Suspense fallback={<div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#94a3b8' }}>Đang tải kênh người bán…</div>}>
             <SupplierPortal key={currentUser.id} />
+          </Suspense>
+        ) : pageView === 'admin' && currentUser?.role === 'ADMIN' ? (
+          <Suspense fallback={<div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#94a3b8' }}>Đang tải…</div>}>
+            <AdminPayments />
           </Suspense>
         ) : (
           /* STORE MAIN PAGE */

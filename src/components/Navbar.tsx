@@ -8,7 +8,7 @@ interface NavbarProps {
   onCartClick: () => void;
   onNavigate: (section: string) => void;
   activeSection: string;
-  pageView: 'store' | 'studio' | 'supplier';
+  pageView: 'store' | 'studio' | 'supplier' | 'admin';
   currentUser?: UserProfile | null;
   onOpenAuth?: () => void;
   onLogout?: () => void;
@@ -72,12 +72,14 @@ export const Navbar: React.FC<NavbarProps> = ({
     setIsOpen(false);
   };
 
+  /** Trang làm việc riêng của shop và admin. */
+  const portal = currentUser?.role === 'SUPPLIER' ? { id: 'supplier', label: 'Kênh người bán' }
+    : currentUser?.role === 'ADMIN' ? { id: 'admin', label: 'Xác nhận thanh toán' } : null;
+
   // Thanh trên không đủ chỗ ở điện thoại và máy tính bảng nên các nút tài khoản nằm trong menu
   const drawerItems: { label: string; onClick?: () => void }[] = [
     ...navLinks.map((link) => ({ label: link.label, onClick: () => handleLinkClick(link.id) })),
-    ...(currentUser?.role === 'SUPPLIER'
-      ? [{ label: 'Kênh người bán', onClick: () => handleLinkClick('supplier') }]
-      : []),
+    ...(portal ? [{ label: portal.label, onClick: () => handleLinkClick(portal.id) }] : []),
     ...(currentUser
       ? [
           { label: 'Đơn hàng của tôi', onClick: onOpenOrders },
@@ -269,13 +271,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span style={{ fontSize: '13px', fontWeight: 600, color: '#f8fafc' }}>
                 {currentUser.fullName?.split(' ').slice(-1)[0] || 'Khách'}
               </span>
-              {currentUser.role === 'SUPPLIER' && (
+              {portal && (
                 <button
                   type="button"
-                  onClick={() => handleLinkClick('supplier')}
-                  title="Kênh người bán"
-                  aria-label="Kênh người bán"
-                  aria-current={pageView === 'supplier' ? 'page' : undefined}
+                  onClick={() => handleLinkClick(portal.id)}
+                  title={portal.label}
+                  aria-label={portal.label}
+                  aria-current={pageView === portal.id ? 'page' : undefined}
                   style={{ background: 'transparent', border: 'none', color: '#34d399', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
                 >
                   <Store size={16} />
@@ -382,8 +384,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
-          {/* CTA Studio: ẩn với shop để nhường chỗ cho nút Kênh người bán, menu vẫn có link Studio 3D */}
-          {currentUser?.role !== 'SUPPLIER' && (
+          {/* CTA Studio: ẩn với shop và admin để nhường chỗ cho nút trang làm việc, menu vẫn có link Studio 3D */}
+          {!portal && (
             <button
               onClick={() => handleLinkClick('customizer')}
               className="btn-primary hide-mobile flex align-center gap-1"

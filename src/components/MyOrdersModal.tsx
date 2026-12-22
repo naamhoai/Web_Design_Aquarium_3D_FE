@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Loader2, Package, QrCode, X } from 'lucide-react';
 import { api, type OrderResponseData } from '../services/api';
-import { canCancel, formatShippingAddress, orderStatusLabel, statusColor, statusLabel, vnd } from '../orders';
+import { canCancel, formatShippingAddress, orderStatusLabel, paymentLabel, statusColor, statusLabel, vnd } from '../orders';
 import { toast } from './Toast';
 
 interface MyOrdersModalProps {
@@ -118,13 +118,13 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({ onClose, onShowPay
 
                 <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '10px' }}>
                   <div style={row}><span>Phí vận chuyển</span><span>{vnd(order.shippingFee)}</span></div>
-                  <div style={row}><span>Thanh toán</span><span>{order.paymentMethod === 'COD' ? 'Khi nhận hàng (COD)' : 'Chuyển khoản'}</span></div>
+                  <div style={row}><span>Thanh toán</span><span>{paymentLabel(order)}</span></div>
                   <div style={row}><span style={{ whiteSpace: 'nowrap' }}>Giao đến</span><span style={{ textAlign: 'right' }}>{formatShippingAddress(order.shippingAddress)}</span></div>
                   {order.customerNotes && <div style={row}><span style={{ whiteSpace: 'nowrap' }}>Ghi chú</span><span style={{ textAlign: 'right' }}>{order.customerNotes}</span></div>}
                 </div>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: '8px' }}>
-                  {order.paymentMethod === 'BANK_TRANSFER' && order.status === 'PENDING_PAYMENT' && (
+                  {order.paymentMethod === 'BANK_TRANSFER' && order.paymentStatus === 'PENDING' && order.status !== 'CANCELLED' && (
                     <button type="button" onClick={() => onShowPayment(order)} style={{ ...smallButton, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                       <QrCode size={14} /> Thông tin chuyển khoản
                     </button>

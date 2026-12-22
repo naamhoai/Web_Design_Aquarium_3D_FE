@@ -28,6 +28,7 @@ const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-betwe
 const divider: React.CSSProperties = { borderTop: '1px solid rgba(255, 255, 255, 0.08)', marginTop: '10px', paddingTop: '10px' };
 
 function paymentNote(order: SupplierOrder): string {
+  if (order.paymentMethod === 'COD' && order.paymentStatus === 'SUCCESS') return 'COD, đã thu tiền';
   if (order.paymentMethod === 'COD') return `Thu hộ khi giao: ${vnd(Number(order.subtotal) + Number(order.shippingFee))}`;
   if (order.paymentStatus === 'REFUNDED') return 'Chuyển khoản, đã hoàn tiền';
   return order.paymentStatus === 'SUCCESS' ? 'Chuyển khoản, đã thanh toán' : 'Chuyển khoản, chưa xác nhận đã nhận tiền';
@@ -91,6 +92,7 @@ export const SupplierOrders: React.FC = () => {
         {visible.map((order) => {
           const next = NEXT_STEP[order.status];
           const busy = busyId === order.id;
+          const waitingForMoney = next?.status === 'SHIPPING' && order.paymentMethod !== 'COD' && order.paymentStatus !== 'SUCCESS';
           return (
             <article key={order.id} style={{ background: 'rgba(15, 23, 42, 0.6)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '14px', padding: '16px' }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '6px 14px' }}>
@@ -137,7 +139,8 @@ export const SupplierOrders: React.FC = () => {
                       {CANCELLABLE.includes(order.status) && (
                         <Button variant="danger" size="sm" disabled={busyId !== null} onClick={() => setConfirmingId(order.id)}>Hủy đơn</Button>
                       )}
-                      <Button size="sm" disabled={busyId !== null} loading={busy} onClick={() => changeStatus(order, next.status)}>{next.label}</Button>
+                      {waitingForMoney && <span style={{ fontSize: '13px', color: '#fbbf24' }}>Chờ sàn xác nhận đã nhận tiền rồi mới giao</span>}
+                      <Button size="sm" disabled={busyId !== null || waitingForMoney} loading={busy} onClick={() => changeStatus(order, next.status)}>{next.label}</Button>
                     </>
                   )}
                 </div>

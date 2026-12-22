@@ -30,6 +30,15 @@ export const vnd = (n: number) => `${Number(n).toLocaleString('vi-VN')}₫`;
 export const orderStatusLabel = (order: OrderResponseData) =>
   order.status === 'PENDING_PAYMENT' && order.paymentMethod === 'COD' ? 'Chờ xác nhận' : statusLabel(order.status);
 
+/** Cách trả tiền và tiền đã về hay chưa, cho khách xem. */
+export function paymentLabel(order: OrderResponseData): string {
+  const paid = order.paymentStatus === 'SUCCESS';
+  if (order.paymentMethod === 'COD') return paid ? 'COD, đã thanh toán' : 'Khi nhận hàng (COD)';
+  if (order.paymentStatus === 'REFUNDED') return 'Chuyển khoản, đã hoàn tiền';
+  if (order.status === 'CANCELLED') return paid ? 'Chuyển khoản, đang chờ hoàn tiền' : 'Chuyển khoản';
+  return paid ? 'Chuyển khoản, đã nhận tiền' : 'Chuyển khoản, chờ xác nhận tiền về';
+}
+
 /** Cùng điều kiện với OrderService.cancelOrder; server vẫn là nơi quyết định cuối cùng. */
 export const canCancel = (order: OrderResponseData) =>
   ['PENDING_PAYMENT', 'PAID', 'PROCESSING'].includes(order.status)

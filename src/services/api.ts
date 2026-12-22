@@ -581,6 +581,18 @@ export const api = {
     return request<OrderResponseData>(`/orders/${encodeURIComponent(orderId)}/cancel`, { method: 'POST' }, { requireAuth: true });
   },
 
+  getTransfersToHandle(): Promise<ApiResult<OrderResponseData[]>> {
+    return request<OrderResponseData[]>('/orders/payments/pending', {}, { requireAuth: true });
+  },
+
+  confirmPayment(orderId: string, transactionCode: string): Promise<ApiResult<OrderResponseData>> {
+    return request<OrderResponseData>(`/orders/${encodeURIComponent(orderId)}/confirm-payment`, { method: 'POST', body: json({ transactionCode }) }, { requireAuth: true });
+  },
+
+  confirmRefund(orderId: string): Promise<ApiResult<OrderResponseData>> {
+    return request<OrderResponseData>(`/orders/${encodeURIComponent(orderId)}/confirm-refund`, { method: 'POST' }, { requireAuth: true });
+  },
+
   getSupplierOrders(): Promise<ApiResult<SupplierOrder[]>> {
     return request<SupplierOrder[]>('/sub-orders/mine', {}, { requireAuth: true });
   },
