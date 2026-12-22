@@ -35,8 +35,10 @@ export function paymentLabel(order: OrderResponseData): string {
   const paid = order.paymentStatus === 'SUCCESS';
   if (order.paymentMethod === 'COD') return paid ? 'COD, đã thanh toán' : 'Khi nhận hàng (COD)';
   if (order.paymentStatus === 'REFUNDED') return 'Chuyển khoản, đã hoàn tiền';
-  if (order.status === 'CANCELLED') return paid ? 'Chuyển khoản, đang chờ hoàn tiền' : 'Chuyển khoản';
-  return paid ? 'Chuyển khoản, đã nhận tiền' : 'Chuyển khoản, chờ xác nhận tiền về';
+  if (!paid) return order.status === 'CANCELLED' ? 'Chuyển khoản' : 'Chuyển khoản, chờ xác nhận tiền về';
+  return ['Chuyển khoản, đã nhận tiền',
+    Number(order.refundedAmount) > 0 && `đã hoàn ${vnd(order.refundedAmount!)}`,
+    Number(order.refundDue) > 0 && `đang chờ hoàn ${vnd(order.refundDue!)}`].filter(Boolean).join(', ');
 }
 
 /** Cùng điều kiện với OrderService.cancelOrder; server vẫn là nơi quyết định cuối cùng. */

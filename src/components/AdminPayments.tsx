@@ -9,21 +9,26 @@ const card: React.CSSProperties = { background: 'rgba(15, 23, 42, 0.6)', border:
 const muted: React.CSSProperties = { fontSize: '13px', color: '#94a3b8' };
 const heading: React.CSSProperties = { fontSize: '17px', fontWeight: 700, margin: '24px 0 12px', fontFamily: 'var(--font-body)' };
 
-/** Trang dành cho ADMIN: xác nhận tiền chuyển khoản đã về và ghi nhận hoàn tiền. */
+const SHIPPED = ['SHIPPING', 'DELIVERED', 'COMPLETED', 'DISPUTED'];
+
+/** Trang dành cho ADMIN: xác nhận tiền chuyển khoản đã về, gỡ xác nhận nhầm và ghi nhận hoàn tiền. */
 export const AdminPayments: React.FC = () => {
   const [orders, setOrders] = useState<OrderResponseData[] | null>(null);
+  const [confirmed, setConfirmed] = useState<OrderResponseData[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [codes, setCodes] = useState<Record<string, string>>({});
-  const [refundingId, setRefundingId] = useState<string | null>(null);
+  /** Nút đang chờ bấm lần hai: "refund:<id>" hoặc "void:<id>". */
+  const [asking, setAsking] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await api.getTransfersToHandle();
-    if (res.success && res.data) {
-      setOrders(res.data);
+    const [todo, done] = await Promise.all([api.getTransfersToHandle(), api.getConfirmedTransfers()]);
+    if (todo.success && todo.data && done.success && done.data) {
+      setOrders(todo.data);
+      setConfirmed(done.data);
       setError(null);
     } else {
-      setError(res.message ?? 'Không tải được danh sách thanh toán.');
+      setError((todo.success ? done.message : todo.message) ?? 'Không tải được danh sách thanh toán.');
     }
   }, []);
 
@@ -37,22 +42,22 @@ export const AdminPayments: React.FC = () => {
       : { kind: 'danger', message: res.message ?? 'Không cập nhật được đơn hàng.' });
     // Tải lại cả khi lỗi: có thể khách vừa hủy đơn
     await load();
-    setRefundingId(null);
+    setAsking(null);
     setBusyId(null);
   };
 
-  const summary = (order: OrderResponseData) => {
+  const summary = (order: OrderResponseData, amount = order.finalAmount) => {
     const cancelledPart = order.subOrders.filter((s) => s.status === 'CANCELLED').reduce((sum, s) => sum + Number(s.subtotal) + Number(s.shippingFee), 0);
     return (
       <>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '6px 14px' }}>
           <strong style={{ fontSize: '15px' }}>{order.orderNumber}</strong>
-          <strong style={{ fontSize: '17px', color: '#38bdf8' }}>{vnd(order.finalAmount)}</strong>
+          <strong style={{ fontSize: '17px', color: '#38bdf8' }}>{vnd(amount)}</strong>
         </div>
         <p style={muted}>{new Date(order.createdAt).toLocaleString('vi-VN')} · {statusLabel(order.status)}</p>
         <p style={muted}>{formatShippingAddress(order.shippingAddress)}</p>
-        {order.status !== 'CANCELLED' && cancelledPart > 0 && (
-          <p style={{ ...muted, color: '#fbbf24' }}>Một shop đã hủy phần {vnd(cancelledPart)} của đơn này, cần trả lại khách phần đó.</p>
+        {order.paymentStatus === 'PENDING' && cancelledPart > 0 && (
+          <p style={{ ...muted, color: '#fbbf24' }}>Một shop đã hủy phần {vnd(cancelledPart)}. Khách chuyển đủ tiền thì sau khi xác nhận, phần này sẽ vào mục cần hoàn.</p>
         )}
       </>
     );
@@ -77,16 +82,17 @@ export const AdminPayments: React.FC = () => {
             {refunds.length > 0 && <h2 style={{ ...heading, color: '#fca5a5' }}>Cần hoàn tiền ({refunds.length})</h2>}
             {refunds.map((order) => (
               <article key={order.id} style={card}>
-                {summary(order)}
+                {summary(order, order.refundDue!)}
+                {order.status !== 'CANCELLED' && <p style={muted}>Chỉ hoàn phần shop đã hủy, các shop khác vẫn giao.</p>}
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', marginTop: '12px' }}>
-                  {refundingId === order.id ? (
+                  {asking === `refund:${order.id}` ? (
                     <>
-                      <span style={{ fontSize: '13px', color: '#fca5a5' }}>Bạn đã chuyển trả khách {vnd(order.finalAmount)}?</span>
-                      <Button variant="secondary" size="sm" disabled={busyId !== null} onClick={() => setRefundingId(null)}>Chưa</Button>
-                      <Button size="sm" disabled={busyId !== null} loading={busyId === order.id} onClick={() => run(order, api.confirmRefund(order.id), 'đã ghi nhận hoàn tiền')}>Đã chuyển trả</Button>
+                      <span style={{ fontSize: '13px', color: '#fca5a5' }}>Bạn đã chuyển trả khách {vnd(order.refundDue!)}?</span>
+                      <Button variant="secondary" size="sm" disabled={busyId !== null} onClick={() => setAsking(null)}>Chưa</Button>
+                      <Button size="sm" disabled={busyId !== null} loading={busyId === order.id} onClick={() => run(order, api.confirmRefund(order.id, order.refundDue!), 'đã ghi nhận hoàn tiền')}>Đã chuyển trả</Button>
                     </>
                   ) : (
-                    <Button size="sm" disabled={busyId !== null} onClick={() => setRefundingId(order.id)}>Ghi nhận đã hoàn tiền</Button>
+                    <Button size="sm" disabled={busyId !== null} onClick={() => setAsking(`refund:${order.id}`)}>Ghi nhận đã hoàn tiền</Button>
                   )}
                 </div>
               </article>
@@ -116,6 +122,33 @@ export const AdminPayments: React.FC = () => {
               </article>
             ))}
           </section>
+
+          {confirmed.length > 0 && (
+            <section aria-label="Đã xác nhận gần đây">
+              <h2 style={heading}>Đã xác nhận gần đây ({confirmed.length})</h2>
+              {confirmed.map((order) => (
+                <article key={order.id} style={card}>
+                  {summary(order)}
+                  <p style={muted}>Mã giao dịch: {order.bankTransactionCode}</p>
+                  {!(Number(order.refundedAmount) > 0) && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', marginTop: '12px' }}>
+                      {asking === `void:${order.id}` ? (
+                        <>
+                          <span style={{ fontSize: '13px', color: '#fca5a5' }}>
+                            Đưa đơn về chờ tiền?{order.subOrders.some((s) => SHIPPED.includes(s.status)) && ' Hàng đã giao đi, gỡ xác nhận không lấy lại được hàng.'}
+                          </span>
+                          <Button variant="secondary" size="sm" disabled={busyId !== null} onClick={() => setAsking(null)}>Giữ nguyên</Button>
+                          <Button variant="danger" size="sm" disabled={busyId !== null} loading={busyId === order.id} onClick={() => run(order, api.voidPayment(order.id), 'đã gỡ xác nhận')}>Gỡ xác nhận</Button>
+                        </>
+                      ) : (
+                        <Button variant="secondary" size="sm" disabled={busyId !== null} onClick={() => setAsking(`void:${order.id}`)}>Xác nhận nhầm</Button>
+                      )}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </section>
+          )}
         </>
       )}
     </div>

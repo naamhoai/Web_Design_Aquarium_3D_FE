@@ -228,6 +228,11 @@ export interface OrderResponseData {
   customerNotes?: string;
   createdAt: string;
   subOrders: SubOrderResponse[];
+  /** Chỉ có ở đơn chuyển khoản đã nhận tiền mà có phần bị hủy. */
+  refundedAmount?: number | null;
+  refundDue?: number | null;
+  /** Chỉ có trong danh sách đã xác nhận của admin. */
+  bankTransactionCode?: string | null;
 }
 
 /** Đơn con nhìn từ phía shop: thêm địa chỉ giao, cách thanh toán và tiền shop nhận. */
@@ -589,8 +594,16 @@ export const api = {
     return request<OrderResponseData>(`/orders/${encodeURIComponent(orderId)}/confirm-payment`, { method: 'POST', body: json({ transactionCode }) }, { requireAuth: true });
   },
 
-  confirmRefund(orderId: string): Promise<ApiResult<OrderResponseData>> {
-    return request<OrderResponseData>(`/orders/${encodeURIComponent(orderId)}/confirm-refund`, { method: 'POST' }, { requireAuth: true });
+  getConfirmedTransfers(): Promise<ApiResult<OrderResponseData[]>> {
+    return request<OrderResponseData[]>('/orders/payments/confirmed', {}, { requireAuth: true });
+  },
+
+  voidPayment(orderId: string): Promise<ApiResult<OrderResponseData>> {
+    return request<OrderResponseData>(`/orders/${encodeURIComponent(orderId)}/void-payment`, { method: 'POST' }, { requireAuth: true });
+  },
+
+  confirmRefund(orderId: string, amount: number): Promise<ApiResult<OrderResponseData>> {
+    return request<OrderResponseData>(`/orders/${encodeURIComponent(orderId)}/confirm-refund`, { method: 'POST', body: json({ amount }) }, { requireAuth: true });
   },
 
   getSupplierOrders(): Promise<ApiResult<SupplierOrder[]>> {
