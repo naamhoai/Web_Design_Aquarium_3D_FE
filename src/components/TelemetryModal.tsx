@@ -125,7 +125,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                 </span>
               </div>
               <p style={{ fontSize: '12px', color: '#94a3b8', margin: '4px 0 0 0' }}>
-                Kiểm soát kết nối thời gian thực qua Spring Cloud Gateway (Port 8080) và PostgreSQL 18
+                Kiểm soát kết nối thời gian thực qua Spring Cloud Gateway và PostgreSQL 18
               </p>
             </div>
           </div>

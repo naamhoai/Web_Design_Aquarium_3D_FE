@@ -491,7 +491,7 @@ export const api = {
     overallOnline: boolean;
   }> {
     const checks = [
-      { name: 'API Gateway + Catalog', serviceId: 'gateway-service', port: 8080, targetEndpoint: '/categories' },
+      { name: 'API Gateway + Catalog', serviceId: 'gateway-service', port: Number(new URL(API_BASE_URL).port), targetEndpoint: '/categories' },
       { name: 'Identity Service (Auth/JWT)', serviceId: 'identity-service', port: 8081, targetEndpoint: '/auth/me' },
       { name: 'Supplier Service (Gian hàng)', serviceId: 'supplier-service', port: 8082, targetEndpoint: '/suppliers/aquaart-hanoi' },
       { name: 'Catalog Service (Sản Phẩm)', serviceId: 'catalog-service', port: 8083, targetEndpoint: '/products?size=1' },
