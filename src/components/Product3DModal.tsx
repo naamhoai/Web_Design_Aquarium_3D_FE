@@ -11,6 +11,8 @@ interface Product3DModalProps {
   product: Product | null;
   onClose: () => void;
   onAddToCart: (product: Product) => void;
+  /** Ô chọn loại, chỉ có khi sản phẩm có nhiều biến thể. */
+  variantPicker?: React.ReactNode;
 }
 
 /**
@@ -193,7 +195,7 @@ function ProductScene({ product }: { product: Product }) {
   );
 }
 
-export const Product3DModal: React.FC<Product3DModalProps> = ({ product, onClose, onAddToCart }) => {
+export const Product3DModal: React.FC<Product3DModalProps> = ({ product, onClose, onAddToCart, variantPicker }) => {
   const [autoRotate, setAutoRotate] = useState(true);
   const [added, setAdded] = useState(false);
 
@@ -428,6 +430,8 @@ export const Product3DModal: React.FC<Product3DModalProps> = ({ product, onClose
             <p style={{ color: '#475569', fontSize: '13px', lineHeight: 1.7, marginBottom: '20px' }}>
               {product.description}
             </p>
+
+            {variantPicker && <div style={{ marginBottom: '20px' }}>{variantPicker}</div>}
 
             {/* Feature specs list */}
             <div

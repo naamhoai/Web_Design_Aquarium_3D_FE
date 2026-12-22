@@ -19,6 +19,8 @@ export interface Product {
   badgeColor?: string;
   /** SKU để đặt hàng. Không có => sản phẩm trưng bày (chế độ Demo), chưa thể đặt. */
   sku?: string;
+  /** Các loại đang bán. Chỉ hiện ô chọn khi có từ 2 loại. */
+  variants?: { sku: string; name: string; price: number; originalPrice?: number }[];
 }
 
 interface ProductCatalogProps {
@@ -135,12 +137,18 @@ const CATEGORIES = [
   { id: 'Cây & Lũa', label: 'Lũa Bonsai & Nền', icon: <Leaf size={15} /> },
 ];
 
+/** Chỉ giữ giá gạch khi DB thật sự có giá gốc cao hơn (không bịa khuyến mãi). */
+const realOriginalPrice = (price: number, original?: number | null) =>
+  original != null && Number(original) > price ? Number(original) : undefined;
+
 export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) => {
   const [activeCategory, setActiveCategory] = useState('all');
   const [addedId, setAddedId] = useState<string | null>(null);
   const [selected3DProduct, setSelected3DProduct] = useState<Product | null>(null);
   const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [isLiveDb, setIsLiveDb] = useState(false);
+  /** Loại khách đang chọn: id sản phẩm -> SKU. */
+  const [chosenSkus, setChosenSkus] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let isMounted = true;
@@ -172,17 +180,21 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
             else if (rawCat.includes('Lũa') || rawCat.includes('Cây') || rawCat.includes('Phân')) catName = 'Cây & Lũa';
 
             const price = Number(bp.price ?? bp.basePrice);
-            const originalPrice = bp.originalPrice != null ? Number(bp.originalPrice) : undefined;
             return {
               id: bp.id,
               name: bp.name,
               price,
-              // Chỉ hiện giá gạch khi DB thật sự có giá gốc cao hơn (không bịa khuyến mãi)
-              originalPrice: originalPrice && originalPrice > price ? originalPrice : undefined,
+              originalPrice: realOriginalPrice(price, bp.originalPrice),
               image: bp.thumbnailUrl || fallbackMatch?.image || 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=600&auto=format&fit=crop&q=80',
               category: catName,
               rating: Number(bp.rating) || 5.0,
               sku: bp.defaultVariantSku,
+              variants: bp.variants?.map((v) => ({
+                sku: v.sku,
+                name: v.name,
+                price: Number(v.price),
+                originalPrice: realOriginalPrice(Number(v.price), v.originalPrice),
+              })),
               description: bp.shortDescription || fallbackMatch?.description || 'Sản phẩm thủy sinh cao cấp chuẩn Studio.',
               badge: bp.isCombo ? 'Combo 3D' : bp.isLivestock ? 'Cá Cảnh Live' : bp.is3dCustomizable ? '3D Config' : undefined,
               badgeColor: bp.isCombo ? '#06b6d4' : bp.isLivestock ? '#38bdf8' : '#10b981',
@@ -208,8 +220,36 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
       ? products
       : products.filter((p) => p.category === activeCategory);
 
+  /** Sản phẩm với SKU và giá của loại khách đang chọn. */
+  const withChosenVariant = (product: Product): Product => {
+    const chosen = product.variants?.find((v) => v.sku === chosenSkus[product.id]);
+    return chosen ? { ...product, sku: chosen.sku, price: chosen.price, originalPrice: chosen.originalPrice } : product;
+  };
+
+  const variantPicker = (product: Product) => product.variants && product.variants.length > 1 && (
+    <div className="field">
+      <select
+        aria-label={`Chọn loại ${product.name}`}
+        value={product.sku}
+        onChange={(e) => setChosenSkus((prev) => ({ ...prev, [product.id]: e.target.value }))}
+      >
+        {product.variants.map((v) => (
+          <option key={v.sku} value={v.sku}>{v.name} - {v.price.toLocaleString()}đ</option>
+        ))}
+      </select>
+    </div>
+  );
+
   const handleAdd = (product: Product) => {
-    onAddToCart(product);
+    const variantName = product.variants && product.variants.length > 1
+      ? product.variants.find((v) => v.sku === product.sku)?.name
+      : undefined;
+    // Mỗi loại là một dòng riêng trong giỏ
+    onAddToCart({
+      ...product,
+      id: product.sku ?? product.id,
+      name: variantName ? `${product.name} (${variantName})` : product.name,
+    });
     setAddedId(product.id);
     setTimeout(() => setAddedId(null), 1600);
   };
@@ -317,7 +357,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
 
         {/* Product Grid */}
         <div className="grid grid-4 gap-3">
-          {filtered.map((product) => {
+          {filtered.map((item) => {
+            const product = withChosenVariant(item);
             const isAdded = addedId === product.id;
             return (
               <div
@@ -505,6 +546,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                     )}
                   </div>
 
+                  {variantPicker(product)}
+
                   {/* Price + Add to Cart */}
                   <div
                     style={{
@@ -554,6 +597,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                         transform: isAdded ? 'scale(1.15)' : 'scale(1)',
                       }}
                       title="Thêm vào giỏ hàng"
+                      aria-label={`Thêm ${product.name} vào giỏ hàng`}
                     >
                       <ShoppingCart size={15} />
                     </button>
@@ -587,7 +631,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
       {selected3DProduct && (
         <Suspense fallback={<div role="status" style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'grid', placeItems: 'center', background: 'rgba(15, 23, 42, 0.78)', color: '#ffffff' }}>Đang tải mô hình 3D…</div>}>
           <Product3DModal
-            product={selected3DProduct}
+            product={withChosenVariant(selected3DProduct)}
+            variantPicker={variantPicker(withChosenVariant(selected3DProduct))}
             onClose={() => setSelected3DProduct(null)}
             onAddToCart={handleAdd}
           />
