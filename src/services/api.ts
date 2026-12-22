@@ -239,6 +239,45 @@ export interface SupplierOrder extends SubOrderResponse {
   payoutAmount: number;
 }
 
+export interface SupplierVariant {
+  id: string;
+  sku: string;
+  name: string;
+  price: number;
+  originalPrice?: number | null;
+  isActive: boolean;
+}
+
+/** Sản phẩm nhìn từ phía shop: gồm cả biến thể đã ngừng bán. */
+export interface SupplierProduct {
+  id: string;
+  categoryId: number;
+  name: string;
+  shortDescription?: string | null;
+  description?: string | null;
+  isLivestock?: boolean;
+  isFragileGlass?: boolean;
+  status: string;
+  variants: SupplierVariant[];
+  images: { id: string; imageUrl: string; isThumbnail?: boolean }[];
+}
+
+export interface ProductPayload {
+  name: string;
+  categoryId: number;
+  shortDescription: string;
+  description: string;
+  imageUrl: string;
+  livestock: boolean;
+  fragileGlass: boolean;
+}
+
+export interface VariantPayload {
+  name: string;
+  price: number;
+  originalPrice: number | null;
+}
+
 export interface CompatibilityResult {
   isCompatible: boolean;
   isBioLoadSafe: boolean;
@@ -518,6 +557,34 @@ export const api = {
 
   updateSupplierOrderStatus(subOrderId: string, status: string): Promise<ApiResult<SupplierOrder>> {
     return request<SupplierOrder>(`/sub-orders/${encodeURIComponent(subOrderId)}/status`, { method: 'PATCH', body: json({ status }) }, { requireAuth: true });
+  },
+
+  getSupplierProducts(): Promise<ApiResult<SupplierProduct[]>> {
+    return request<SupplierProduct[]>('/products/mine', {}, { requireAuth: true });
+  },
+
+  createProduct(payload: ProductPayload & { variant: VariantPayload & { sku: string } }): Promise<ApiResult<SupplierProduct>> {
+    return request<SupplierProduct>('/products', { method: 'POST', body: json(payload) }, { requireAuth: true });
+  },
+
+  updateProduct(id: string, payload: ProductPayload): Promise<ApiResult<SupplierProduct>> {
+    return request<SupplierProduct>(`/products/${encodeURIComponent(id)}`, { method: 'PUT', body: json(payload) }, { requireAuth: true });
+  },
+
+  setProductActive(id: string, active: boolean): Promise<ApiResult<SupplierProduct>> {
+    return request<SupplierProduct>(`/products/${encodeURIComponent(id)}/toggle-active?active=${active}`, { method: 'PATCH' }, { requireAuth: true });
+  },
+
+  addVariant(productId: string, payload: VariantPayload & { sku: string }): Promise<ApiResult<SupplierProduct>> {
+    return request<SupplierProduct>(`/products/${encodeURIComponent(productId)}/variants`, { method: 'POST', body: json(payload) }, { requireAuth: true });
+  },
+
+  updateVariant(productId: string, variantId: string, payload: VariantPayload): Promise<ApiResult<SupplierProduct>> {
+    return request<SupplierProduct>(`/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`, { method: 'PUT', body: json(payload) }, { requireAuth: true });
+  },
+
+  setVariantActive(productId: string, variantId: string, active: boolean): Promise<ApiResult<SupplierProduct>> {
+    return request<SupplierProduct>(`/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}/toggle-active?active=${active}`, { method: 'PATCH' }, { requireAuth: true });
   },
 
   /** Giá, phí ship và tồn kho hiện tại, cùng công thức với lúc đặt hàng. Không tạo đơn. */

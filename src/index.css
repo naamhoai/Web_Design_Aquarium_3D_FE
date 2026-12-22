@@ -472,6 +472,36 @@ h1, h2, h3, h4, h5, h6 {
 .icon-btn-md { width: 42px; height: 42px; }
 .icon-btn-lg { width: 50px; height: 50px; }
 
+/* Ô nhập trong Kênh người bán: <label class="field">Nhãn<input /></label> */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  border-radius: 10px;
+  background: #0f172a;
+  color: #f8fafc;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+}
+
 .segmented {
   display: inline-flex;
   gap: 4px;
