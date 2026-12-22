@@ -228,6 +228,17 @@ export interface OrderResponseData {
   subOrders: SubOrderResponse[];
 }
 
+/** Đơn con nhìn từ phía shop: thêm địa chỉ giao, cách thanh toán và tiền shop nhận. */
+export interface SupplierOrder extends SubOrderResponse {
+  orderNumber: string;
+  shippingAddress: string;
+  customerNotes?: string;
+  paymentMethod: PaymentMethod | string;
+  paymentStatus: string;
+  commissionAmount: number;
+  payoutAmount: number;
+}
+
 export interface CompatibilityResult {
   isCompatible: boolean;
   isBioLoadSafe: boolean;
@@ -499,6 +510,14 @@ export const api = {
 
   cancelOrder(orderId: string): Promise<ApiResult<OrderResponseData>> {
     return request<OrderResponseData>(`/orders/${encodeURIComponent(orderId)}/cancel`, { method: 'POST' }, { requireAuth: true });
+  },
+
+  getSupplierOrders(): Promise<ApiResult<SupplierOrder[]>> {
+    return request<SupplierOrder[]>('/sub-orders/mine', {}, { requireAuth: true });
+  },
+
+  updateSupplierOrderStatus(subOrderId: string, status: string): Promise<ApiResult<SupplierOrder>> {
+    return request<SupplierOrder>(`/sub-orders/${encodeURIComponent(subOrderId)}/status`, { method: 'PATCH', body: json({ status }) }, { requireAuth: true });
   },
 
   /** Giá, phí ship và tồn kho hiện tại, cùng công thức với lúc đặt hàng. Không tạo đơn. */

@@ -19,6 +19,13 @@ const STATUS_LABELS: Record<string, string> = {
 
 export const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 
+export const statusColor = (status: string) =>
+  status === 'CANCELLED' || status === 'REFUNDED' ? '#f87171'
+    : status === 'DELIVERED' || status === 'COMPLETED' ? '#34d399'
+      : status === 'PENDING_PAYMENT' ? '#fbbf24' : '#38bdf8';
+
+export const vnd = (n: number) => `${Number(n).toLocaleString('vi-VN')}₫`;
+
 /** Đơn COD không phải trả trước nên "chờ thanh toán" sẽ gây hiểu nhầm. */
 export const orderStatusLabel = (order: OrderResponseData) =>
   order.status === 'PENDING_PAYMENT' && order.paymentMethod === 'COD' ? 'Chờ xác nhận' : statusLabel(order.status);

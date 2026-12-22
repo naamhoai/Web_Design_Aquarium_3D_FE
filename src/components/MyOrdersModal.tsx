@@ -1,20 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Loader2, Package, QrCode, X } from 'lucide-react';
 import { api, type OrderResponseData } from '../services/api';
-import { canCancel, formatShippingAddress, orderStatusLabel, statusLabel } from '../orders';
+import { canCancel, formatShippingAddress, orderStatusLabel, statusColor, statusLabel, vnd } from '../orders';
 import { toast } from './Toast';
 
 interface MyOrdersModalProps {
   onClose: () => void;
   onShowPayment: (order: OrderResponseData) => void;
 }
-
-const vnd = (n: number) => `${Number(n).toLocaleString('vi-VN')}₫`;
-
-const statusColor = (status: string) =>
-  status === 'CANCELLED' || status === 'REFUNDED' ? '#f87171'
-    : status === 'DELIVERED' || status === 'COMPLETED' ? '#34d399'
-      : status === 'PENDING_PAYMENT' ? '#fbbf24' : '#38bdf8';
 
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '12px', color: '#cbd5e1', padding: '3px 0' };
 const smallButton: React.CSSProperties = { padding: '8px 14px', borderRadius: '10px', fontSize: '12px', fontWeight: 600, cursor: 'pointer', background: 'rgba(255, 255, 255, 0.05)', border: '1px solid rgba(255, 255, 255, 0.14)', color: '#e2e8f0' };

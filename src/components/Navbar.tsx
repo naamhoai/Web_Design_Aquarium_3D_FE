@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Waves, Search, ShoppingCart, Menu, X, Sparkles, User, LogOut, Package } from 'lucide-react';
+import { Waves, Search, ShoppingCart, Menu, X, Sparkles, User, LogOut, Package, Store } from 'lucide-react';
 import { api } from '../services/api';
 import type { UserProfile } from '../services/api';
 
@@ -8,7 +8,7 @@ interface NavbarProps {
   onCartClick: () => void;
   onNavigate: (section: string) => void;
   activeSection: string;
-  pageView: 'store' | 'studio';
+  pageView: 'store' | 'studio' | 'supplier';
   currentUser?: UserProfile | null;
   onOpenAuth?: () => void;
   onLogout?: () => void;
@@ -253,6 +253,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span style={{ fontSize: '13px', fontWeight: 600, color: '#f8fafc' }} className="hide-mobile">
                 {currentUser.fullName?.split(' ').slice(-1)[0] || 'Khách'}
               </span>
+              {currentUser.role === 'SUPPLIER' && (
+                <button
+                  type="button"
+                  onClick={() => handleLinkClick('supplier')}
+                  title="Kênh người bán"
+                  aria-label="Kênh người bán"
+                  aria-current={pageView === 'supplier' ? 'page' : undefined}
+                  style={{ background: 'transparent', border: 'none', color: '#34d399', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+                >
+                  <Store size={16} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenOrders}
@@ -352,15 +364,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
-          {/* CTA Studio */}
-          <button
-            onClick={() => handleLinkClick('customizer')}
-            className="btn-primary hide-mobile flex align-center gap-1"
-            style={{ padding: '10px 18px', fontSize: '12px' }}
-          >
-            <Sparkles size={13} />
-            <span>Studio 3D</span>
-          </button>
+          {/* CTA Studio: ẩn với shop để nhường chỗ cho nút Kênh người bán, menu vẫn có link Studio 3D */}
+          {currentUser?.role !== 'SUPPLIER' && (
+            <button
+              onClick={() => handleLinkClick('customizer')}
+              className="btn-primary hide-mobile flex align-center gap-1"
+              style={{ padding: '10px 18px', fontSize: '12px' }}
+            >
+              <Sparkles size={13} />
+              <span>Studio 3D</span>
+            </button>
+          )}
 
           {/* Mobile Hamburger */}
           <button
