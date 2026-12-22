@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Waves, Search, ShoppingCart, Menu, X, Sparkles, User, LogOut } from 'lucide-react';
+import { Waves, Search, ShoppingCart, Menu, X, Sparkles, User, LogOut, Package } from 'lucide-react';
 import { api } from '../services/api';
 import type { UserProfile } from '../services/api';
 
@@ -12,6 +12,7 @@ interface NavbarProps {
   currentUser?: UserProfile | null;
   onOpenAuth?: () => void;
   onLogout?: () => void;
+  onOpenOrders?: () => void;
   onOpenTelemetry?: () => void;
 }
 
@@ -24,6 +25,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentUser,
   onOpenAuth,
   onLogout,
+  onOpenOrders,
   onOpenTelemetry,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -251,6 +253,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span style={{ fontSize: '13px', fontWeight: 600, color: '#f8fafc' }} className="hide-mobile">
                 {currentUser.fullName?.split(' ').slice(-1)[0] || 'Khách'}
               </span>
+              <button
+                type="button"
+                onClick={onOpenOrders}
+                title="Đơn hàng của tôi"
+                aria-label="Đơn hàng của tôi"
+                style={{ background: 'transparent', border: 'none', color: '#38bdf8', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+              >
+                <Package size={16} />
+              </button>
               <button
                 type="button"
                 onClick={onLogout}

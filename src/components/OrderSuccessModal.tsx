@@ -4,6 +4,7 @@ import {
   Truck, ArrowRight, Activity, X
 } from 'lucide-react';
 import type { OrderResponseData } from '../services/api';
+import { orderStatusLabel, statusLabel } from '../orders';
 
 /**
  * Thông tin nhận chuyển khoản lấy từ biến môi trường (.env) — KHÔNG hard-code số tài khoản.
@@ -21,6 +22,7 @@ interface OrderSuccessModalProps {
   isOpen: boolean;
   onClose: () => void;
   order: OrderResponseData | null;
+  title?: string;
   onOpenTelemetry?: () => void;
 }
 
@@ -28,6 +30,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
   isOpen,
   onClose,
   order,
+  title = 'Đặt Hàng Thành Công!',
   onOpenTelemetry,
 }) => {
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -120,7 +123,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                     color: '#f8fafc',
                   }}
                 >
-                  Đặt Hàng Thành Công!
+                  {title}
                 </h2>
                 <span
                   style={{
@@ -133,7 +136,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                     borderRadius: '12px',
                   }}
                 >
-                  {order.status}
+                  {orderStatusLabel(order)}
                 </span>
               </div>
               <p style={{ margin: '3px 0 0', fontSize: '13px', color: '#94a3b8' }}>
@@ -380,7 +383,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                           borderRadius: '8px',
                         }}
                       >
-                        Trạng thái: {so.status}
+                        Trạng thái: {statusLabel(so.status)}
                       </span>
                     </div>
 

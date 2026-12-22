@@ -56,3 +56,26 @@ export function expandCartToOrderItems(cart: CartItem[]): CartLine[] {
 export function unorderableItems(cart: CartItem[]): CartItem[] {
   return cart.filter((item) => item.lines.length === 0);
 }
+
+const CART_KEY = 'aquarium_cart';
+
+/** Đọc giỏ đã lưu trên trình duyệt; bỏ qua dòng hỏng thay vì làm hỏng cả trang. */
+export function loadCart(): CartItem[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(CART_KEY) ?? '[]');
+    if (!Array.isArray(saved)) return [];
+    return (saved as (CartItem | null)[]).filter((i): i is CartItem =>
+      typeof i?.id === 'string' && typeof i.name === 'string' && Number.isFinite(i.price)
+      && Number.isInteger(i.quantity) && i.quantity > 0 && i.quantity <= 99
+      && Array.isArray(i.lines) && i.lines.every((l) => typeof l?.sku === 'string' && Number.isInteger(l.quantity) && l.quantity > 0));
+  } catch {
+    return [];
+  }
+}
+
+// shortcut: giỏ chỉ nằm trên trình duyệt này; chuyển sang /api/v1/cart khi cần đồng bộ nhiều thiết bị
+export function saveCart(cart: CartItem[]) {
+  try {
+    localStorage.setItem(CART_KEY, JSON.stringify(cart));
+  } catch { /* trình duyệt chặn lưu trữ: bỏ qua */ }
+}

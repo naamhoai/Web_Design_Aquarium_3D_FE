@@ -160,6 +160,23 @@ export interface ShippingAddress {
   city?: string;
 }
 
+/** Địa chỉ trong sổ địa chỉ của tài khoản. */
+export interface SavedAddress extends ShippingAddress {
+  id: string;
+  district: string;
+  city: string;
+  isDefault: boolean;
+}
+
+export interface OrderQuote {
+  groups: { items: { sku: string; productName: string; quantity: number; availableQuantity: number; inStock: boolean }[] }[];
+  subtotal: number;
+  shippingFee: number;
+  total: number;
+  unavailableSkus: string[];
+  orderable: boolean;
+}
+
 export interface CheckoutPayload {
   /** Giá/phí ship do server tính — client chỉ gửi SKU và số lượng. */
   items: { sku: string; quantity: number }[];
@@ -480,6 +497,31 @@ export const api = {
 
   getMyOrders(): Promise<ApiResult<OrderResponseData[]>> {
     return request<OrderResponseData[]>('/orders/me', {}, { requireAuth: true });
+  },
+
+  cancelOrder(orderId: string): Promise<ApiResult<OrderResponseData>> {
+    return request<OrderResponseData>(`/orders/${encodeURIComponent(orderId)}/cancel`, { method: 'POST' }, { requireAuth: true });
+  },
+
+  /** Giá, phí ship và tồn kho hiện tại, cùng công thức với lúc đặt hàng. Không tạo đơn. */
+  quoteOrder(items: CheckoutPayload['items']): Promise<ApiResult<OrderQuote>> {
+    return request<OrderQuote>('/orders/quote', { method: 'POST', body: json({ items }) });
+  },
+
+  getAddresses(): Promise<ApiResult<SavedAddress[]>> {
+    return request<SavedAddress[]>('/account/addresses', {}, { requireAuth: true });
+  },
+
+  createAddress(address: ShippingAddress): Promise<ApiResult<SavedAddress>> {
+    return request<SavedAddress>('/account/addresses', { method: 'POST', body: json(address) }, { requireAuth: true });
+  },
+
+  deleteAddress(id: string): Promise<ApiResult<void>> {
+    return request<void>(`/account/addresses/${encodeURIComponent(id)}`, { method: 'DELETE' }, { requireAuth: true });
+  },
+
+  setDefaultAddress(id: string): Promise<ApiResult<SavedAddress>> {
+    return request<SavedAddress>(`/account/addresses/${encodeURIComponent(id)}/default`, { method: 'PATCH' }, { requireAuth: true });
   },
 
   /**

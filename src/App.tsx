@@ -9,10 +9,11 @@ import { AuthModal } from './components/AuthModal';
 import { TelemetryModal } from './components/TelemetryModal';
 import { CheckoutModal } from './components/CheckoutModal';
 import { OrderSuccessModal } from './components/OrderSuccessModal';
+import { MyOrdersModal } from './components/MyOrdersModal';
 import { ToastStack, toast } from './components/Toast';
 import { api } from './services/api';
 import type { UserProfile, OrderResponseData, UserDesignResponse } from './services/api';
-import { toCartLines, unorderableItems } from './cart';
+import { loadCart, saveCart, toCartLines, unorderableItems } from './cart';
 import type { AddToCartInput, CartItem } from './cart';
 import {
   Sparkles, Trash2, X, ShieldCheck, ArrowRight, AlertTriangle,
@@ -45,16 +46,19 @@ export default function App() {
   const [pageView, setPageView] = useState<'store' | 'studio'>('store');
   const [activeSection, setActiveSection] = useState('home');
   const [isHeroExploded, setIsHeroExploded] = useState(false);
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cart, setCart] = useState<CartItem[]>(loadCart);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isOrderSuccessOpen, setIsOrderSuccessOpen] = useState(false);
+  const [isOrdersOpen, setIsOrdersOpen] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<OrderResponseData | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState(false);
   const [isTelemetryOpen, setIsTelemetryOpen] = useState(false);
   const [sharedDesign, setSharedDesign] = useState<UserDesignResponse | null>(null);
+
+  useEffect(() => saveCart(cart), [cart]);
 
   // Khôi phục phiên đăng nhập bằng cookie HttpOnly (access token chỉ nằm trong bộ nhớ)
   useEffect(() => {
@@ -189,6 +193,7 @@ export default function App() {
         currentUser={currentUser}
         onOpenAuth={() => setIsAuthOpen(true)}
         onLogout={handleLogout}
+        onOpenOrders={() => setIsOrdersOpen(true)}
         onOpenTelemetry={() => setIsTelemetryOpen(true)}
       />
 
@@ -593,11 +598,19 @@ export default function App() {
         onOrderSuccess={handleOrderSuccess}
       />
 
+      {isOrdersOpen && currentUser && (
+        <MyOrdersModal
+          onClose={() => setIsOrdersOpen(false)}
+          onShowPayment={(order) => { setCreatedOrder(order); setIsOrderSuccessOpen(true); }}
+        />
+      )}
+
       {/* Order Success & VietQR Modal */}
       <OrderSuccessModal
         isOpen={isOrderSuccessOpen}
         onClose={() => setIsOrderSuccessOpen(false)}
         order={createdOrder}
+        title={isOrdersOpen ? 'Thông Tin Thanh Toán' : undefined}
         onOpenTelemetry={() => setIsTelemetryOpen(true)}
       />
     </div>

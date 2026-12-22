@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
   X, Shield, Truck, CreditCard, QrCode, AlertCircle,
-  Package, MapPin, Phone, User, FileText, ChevronRight, Loader2
+  Package, MapPin, Phone, User, FileText, ChevronRight, Loader2, Trash2
 } from 'lucide-react';
-import { api, type OrderResponseData, type PaymentMethod } from '../services/api';
+import { api, type OrderQuote, type OrderResponseData, type PaymentMethod, type SavedAddress } from '../services/api';
 import { expandCartToOrderItems, unorderableItems, type CartItem } from '../cart';
+import { toast } from './Toast';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -15,7 +16,7 @@ interface CheckoutModalProps {
   onOrderSuccess: (order: OrderResponseData) => void;
 }
 
-/** Phí ship hiển thị để tham khảo; số tiền thật do server tính và trả về trong đơn hàng. */
+/** Chỉ dùng khi chưa lấy được báo giá từ server. */
 const ESTIMATED_SHIPPING_FEE = 50000;
 const PHONE_PATTERN = /^(\+84|0)[0-9]{9,10}$/;
 
@@ -43,6 +44,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
+  const [ward, setWard] = useState('');
+  const [district, setDistrict] = useState('');
+  const [city, setCity] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  /** null = đang nhập địa chỉ mới */
+  const [addressId, setAddressId] = useState<string | null>(null);
+  const [saveAddress, setSaveAddress] = useState(true);
+  const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [customerNotes, setCustomerNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('BANK_TRANSFER');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -57,21 +66,86 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   }, [isOpen, currentUser]);
 
+  const userId = currentUser?.id;
+  useEffect(() => {
+    if (!isOpen || !userId) return;
+    let cancelled = false;
+    setSavedAddresses([]);
+    setAddressId(null);
+    api.getAddresses().then((res) => {
+      if (cancelled || !res.data) return;
+      setSavedAddresses(res.data);
+      // Server xếp địa chỉ mặc định lên đầu
+      setAddressId(res.data[0]?.id ?? null);
+    });
+    return () => { cancelled = true; };
+  }, [isOpen, userId]);
+
+  // Báo giá thật (giá, phí ship, tồn kho) trước khi khách bấm đặt; tải lại sau mỗi lần đặt thất bại
+  useEffect(() => {
+    if (!isOpen || isSubmitting) return;
+    const items = expandCartToOrderItems(cartItems);
+    if (items.length === 0) return;
+    let cancelled = false;
+    setQuote(null);
+    api.quoteOrder(items).then((res) => { if (!cancelled) setQuote(res.data ?? null); });
+    return () => { cancelled = true; };
+  }, [isOpen, isSubmitting, cartItems]);
+
   if (!isOpen) return null;
 
-  const finalTotal = cartTotal + ESTIMATED_SHIPPING_FEE;
+  const subtotal = quote?.subtotal ?? cartTotal;
+  const shippingFee = quote?.shippingFee ?? ESTIMATED_SHIPPING_FEE;
+  const finalTotal = quote?.total ?? cartTotal + ESTIMATED_SHIPPING_FEE;
   const demoItems = unorderableItems(cartItems);
+  const savedAddress = savedAddresses.find((a) => a.id === addressId);
+  const stockProblems = quote ? [
+    ...cartItems.filter((i) => i.lines.some((l) => quote.unavailableSkus.includes(l.sku))).map((i) => `${i.name}: đã ngừng bán`),
+    ...quote.groups.flatMap((g) => g.items).filter((l) => !l.inStock)
+      .map((l) => `${l.productName}: cần ${l.quantity}, còn ${l.availableQuantity}`),
+  ] : [];
+
+  const removeAddress = async (id: string) => {
+    const res = await api.deleteAddress(id);
+    if (!res.success) {
+      toast({ kind: 'danger', message: res.message ?? 'Không xóa được địa chỉ.' });
+      return;
+    }
+    const rest = savedAddresses.filter((a) => a.id !== id);
+    setSavedAddresses(rest);
+    if (addressId === id) setAddressId(rest[0]?.id ?? null);
+  };
+
+  const makeDefault = async (id: string) => {
+    const res = await api.setDefaultAddress(id);
+    if (res.success) setSavedAddresses((prev) => prev.map((a) => ({ ...a, isDefault: a.id === id })));
+    else toast({ kind: 'danger', message: res.message ?? 'Không đổi được địa chỉ mặc định.' });
+  };
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
-    const normalizedPhone = phone.replace(/[\s.-]/g, '');
-    if (!fullName.trim() || !address.trim()) {
-      setErrorMessage('Vui lòng nhập đầy đủ họ tên và địa chỉ nhận hàng.');
+    const shippingAddress = savedAddress ? {
+      recipientName: savedAddress.recipientName,
+      phone: savedAddress.phone,
+      addressLine: savedAddress.addressLine,
+      ward: savedAddress.ward,
+      district: savedAddress.district,
+      city: savedAddress.city,
+    } : {
+      recipientName: fullName.trim(),
+      phone: phone.replace(/[\s.-]/g, ''),
+      addressLine: address.trim(),
+      ward: ward.trim() || undefined,
+      district: district.trim(),
+      city: city.trim(),
+    };
+    if (!shippingAddress.recipientName || !shippingAddress.addressLine || !shippingAddress.district || !shippingAddress.city) {
+      setErrorMessage('Vui lòng nhập đầy đủ họ tên, địa chỉ, quận/huyện và tỉnh/thành phố.');
       return;
     }
-    if (!PHONE_PATTERN.test(normalizedPhone)) {
+    if (!PHONE_PATTERN.test(shippingAddress.phone)) {
       setErrorMessage('Số điện thoại không hợp lệ (ví dụ: 0901234567).');
       return;
     }
@@ -90,16 +164,20 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       const res = await api.checkoutOrder({
         items,
         paymentMethod,
-        shippingAddress: {
-          recipientName: fullName.trim(),
-          phone: normalizedPhone,
-          addressLine: address.trim(),
-        },
+        shippingAddress,
         customerNotes: customerNotes.trim() || undefined,
       });
       if (res.success && res.data) {
+        if (!savedAddress && saveAddress) {
+          api.createAddress(shippingAddress).then((saved) => {
+            if (!saved.success) toast({ kind: 'warning', message: `Đã đặt hàng nhưng chưa lưu được địa chỉ: ${saved.message}` });
+          });
+        }
         onOrderSuccess(res.data);
         onClose();
+      } else if (!res.status) {
+        // Mất kết nối giữa chừng: server có thể đã tạo đơn, đặt lại ngay dễ bị trùng
+        setErrorMessage(`${res.message}. Đơn có thể đã được tạo, hãy xem "Đơn hàng của tôi" trước khi đặt lại.`);
       } else {
         setErrorMessage(res.message || 'Không thể tạo đơn hàng. Vui lòng thử lại sau.');
       }
@@ -201,7 +279,36 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 Thông Tin Giao Hàng & Nhận Hàng
               </h3>
 
+              {savedAddresses.length > 0 && (
+                <div role="radiogroup" aria-label="Địa chỉ đã lưu" style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
+                  {savedAddresses.map((a) => (
+                    <div key={a.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '10px 12px', borderRadius: '10px', fontSize: '12px', color: '#cbd5e1', background: 'rgba(15, 23, 42, 0.6)', border: `1px solid ${addressId === a.id ? '#06b6d4' : 'rgba(255, 255, 255, 0.08)'}` }}>
+                      <label style={{ display: 'flex', gap: '10px', flex: 1, cursor: 'pointer' }}>
+                        <input type="radio" name="co-saved-address" checked={addressId === a.id} onChange={() => setAddressId(a.id)} />
+                        <span>
+                          <strong style={{ color: '#f8fafc' }}>{a.recipientName}</strong> · {a.phone}
+                          <span style={{ display: 'block' }}>{[a.addressLine, a.ward, a.district, a.city].filter(Boolean).join(', ')}</span>
+                        </span>
+                      </label>
+                      {a.isDefault ? (
+                        <span style={{ color: '#34d399', fontWeight: 600, whiteSpace: 'nowrap' }}>Mặc định</span>
+                      ) : (
+                        <button type="button" onClick={() => makeDefault(a.id)} style={{ background: 'none', border: 'none', color: '#38bdf8', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' }}>Đặt mặc định</button>
+                      )}
+                      <button type="button" onClick={() => removeAddress(a.id)} aria-label={`Xóa địa chỉ ${a.addressLine}`} style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer' }}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                  <label style={{ display: 'flex', gap: '10px', padding: '6px 12px', fontSize: '13px', cursor: 'pointer' }}>
+                    <input type="radio" name="co-saved-address" checked={!savedAddress} onChange={() => setAddressId(null)} />
+                    Giao đến địa chỉ khác
+                  </label>
+                </div>
+              )}
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {!savedAddress && (<>
                 <div>
                   <label htmlFor="co-name" style={labelStyle}>
                     <User size={13} style={{ display: 'inline', marginRight: '4px', verticalAlign: '-1px' }} />
@@ -221,10 +328,31 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <div>
                   <label htmlFor="co-address" style={labelStyle}>
                     <MapPin size={13} style={{ display: 'inline', marginRight: '4px', verticalAlign: '-1px' }} />
-                    Địa chỉ nhận hàng chi tiết *
+                    Số nhà, tên đường *
                   </label>
-                  <input id="co-address" type="text" required maxLength={300} autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố" style={inputStyle} />
+                  <input id="co-address" type="text" required maxLength={300} autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="12 Nguyễn Trãi" style={inputStyle} />
                 </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px' }}>
+                  <div>
+                    <label htmlFor="co-ward" style={labelStyle}>Phường/xã</label>
+                    <input id="co-ward" type="text" maxLength={100} value={ward} onChange={(e) => setWard(e.target.value)} style={inputStyle} />
+                  </div>
+                  <div>
+                    <label htmlFor="co-district" style={labelStyle}>Quận/huyện *</label>
+                    <input id="co-district" type="text" required maxLength={100} value={district} onChange={(e) => setDistrict(e.target.value)} style={inputStyle} />
+                  </div>
+                  <div>
+                    <label htmlFor="co-city" style={labelStyle}>Tỉnh/thành phố *</label>
+                    <input id="co-city" type="text" required maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} style={inputStyle} />
+                  </div>
+                </div>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#cbd5e1', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
+                  Lưu địa chỉ này cho lần sau
+                </label>
+                </>)}
 
                 <div>
                   <label htmlFor="co-notes" style={labelStyle}>
@@ -270,16 +398,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#94a3b8' }}>
                     <span>Tạm tính:</span>
-                    <span style={{ color: '#f8fafc', fontWeight: 600 }}>{cartTotal.toLocaleString('vi-VN')}₫</span>
+                    <span style={{ color: '#f8fafc', fontWeight: 600 }}>{Number(subtotal).toLocaleString('vi-VN')}₫</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#94a3b8' }}>
-                    <span>Phí vận chuyển (ước tính):</span>
-                    <span style={{ color: '#f8fafc', fontWeight: 600 }}>{ESTIMATED_SHIPPING_FEE.toLocaleString('vi-VN')}₫</span>
+                    <span>Phí vận chuyển{quote ? '' : ' (ước tính)'}:</span>
+                    <span style={{ color: '#f8fafc', fontWeight: 600 }}>{Number(shippingFee).toLocaleString('vi-VN')}₫</span>
                   </div>
                   <div style={{ marginTop: '10px', paddingTop: '12px', borderTop: '1px solid rgba(56, 189, 248, 0.2)', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#f8fafc' }}>Tổng tạm tính:</span>
-                    <span style={{ fontSize: '22px', fontWeight: 800, color: '#38bdf8' }}>{finalTotal.toLocaleString('vi-VN')}₫</span>
+                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#f8fafc' }}>{quote ? 'Tổng thanh toán:' : 'Tổng tạm tính:'}</span>
+                    <span style={{ fontSize: '22px', fontWeight: 800, color: '#38bdf8' }}>{Number(finalTotal).toLocaleString('vi-VN')}₫</span>
                   </div>
+                  {quote && Number(quote.subtotal) !== cartTotal && quote.unavailableSkus.length === 0 && (
+                    <p style={{ fontSize: '12px', color: '#fbbf24' }}>Giá hiện tại khác giá lúc thêm vào giỏ. Đơn hàng tính theo giá này.</p>
+                  )}
+                  {stockProblems.length > 0 && (
+                    <div role="alert" style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', color: '#fcd34d', fontSize: '12px' }}>
+                      <strong>Chưa đặt được, hãy chỉnh lại giỏ hàng:</strong>
+                      {stockProblems.map((p) => <div key={p}>{p}</div>)}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -288,7 +425,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   <Shield size={14} />
                   Giá được máy chủ xác nhận
                 </div>
-                Hệ thống tính lại giá theo bảng giá hiện hành, giữ hàng trong kho và tách đơn theo từng nhà cung cấp. Số tiền cuối cùng hiển thị ở màn hình xác nhận đơn.
+                Hệ thống tính lại giá theo bảng giá hiện hành, giữ hàng trong kho và tách đơn theo từng nhà cung cấp. Xem lại ở mục Đơn hàng của tôi.
               </div>
             </div>
           </div>
@@ -300,9 +437,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || stockProblems.length > 0}
               className="btn-primary"
-              style={{ padding: '12px 28px', borderRadius: '12px', fontSize: '14px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #0284c7 0%, #06b6d4 100%)', boxShadow: '0 0 25px rgba(6, 182, 212, 0.4)', border: 'none', color: '#ffffff', cursor: isSubmitting ? 'not-allowed' : 'pointer' }}
+              style={{ padding: '12px 28px', borderRadius: '12px', fontSize: '14px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #0284c7 0%, #06b6d4 100%)', boxShadow: '0 0 25px rgba(6, 182, 212, 0.4)', border: 'none', color: '#ffffff', cursor: isSubmitting || stockProblems.length > 0 ? 'not-allowed' : 'pointer', opacity: stockProblems.length > 0 ? 0.5 : 1 }}
             >
               {isSubmitting ? (
                 <>
