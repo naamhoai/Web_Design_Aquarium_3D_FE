@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Segmented } from './Segmented';
+import { SupplierInventory } from './SupplierInventory';
 import { SupplierOrders } from './SupplierOrders';
 import { SupplierProducts } from './SupplierProducts';
 
-type Tab = 'orders' | 'products';
+type Tab = 'orders' | 'products' | 'inventory';
 
 /** Trang dành cho tài khoản SUPPLIER. Server tự xác định shop từ JWT, client không gửi mã shop. */
 export const SupplierPortal: React.FC = () => {
@@ -19,11 +20,13 @@ export const SupplierPortal: React.FC = () => {
           options={[
             { value: 'orders', label: 'Đơn hàng' },
             { value: 'products', label: 'Sản phẩm' },
+            { value: 'inventory', label: 'Tồn kho' },
           ]}
         />
       </div>
       {tab === 'orders' && <SupplierOrders />}
       {tab === 'products' && <SupplierProducts />}
+      {tab === 'inventory' && <SupplierInventory />}
     </div>
   );
 };

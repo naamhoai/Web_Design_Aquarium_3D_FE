@@ -278,6 +278,34 @@ export interface VariantPayload {
   originalPrice: number | null;
 }
 
+export interface Warehouse {
+  id: string;
+  name: string;
+  city: string;
+  isActive: boolean;
+}
+
+export interface InventoryItem {
+  id: string;
+  warehouseId: string;
+  productVariantId: string;
+  stockQuantity: number;
+  reservedQuantity: number;
+  availableQuantity: number;
+  lowStockThreshold: number;
+  isLowStock: boolean;
+  productName?: string;
+  variantName?: string;
+  sku?: string;
+}
+
+export interface StockChange {
+  warehouseId: string;
+  productVariantId: string;
+  quantity: number;
+  note?: string;
+}
+
 export interface CompatibilityResult {
   isCompatible: boolean;
   isBioLoadSafe: boolean;
@@ -585,6 +613,24 @@ export const api = {
 
   setVariantActive(productId: string, variantId: string, active: boolean): Promise<ApiResult<SupplierProduct>> {
     return request<SupplierProduct>(`/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}/toggle-active?active=${active}`, { method: 'PATCH' }, { requireAuth: true });
+  },
+
+  async getMyWarehouses(): Promise<ApiResult<Warehouse[]>> {
+    const shop = await request<{ id: string }>('/suppliers/me', {}, { requireAuth: true });
+    if (!shop.success || !shop.data) return { success: false, status: shop.status, message: shop.message };
+    return request<Warehouse[]>(`/suppliers/${encodeURIComponent(shop.data.id)}/warehouses`, {}, { requireAuth: true });
+  },
+
+  getWarehouseStock(warehouseId: string): Promise<ApiResult<InventoryItem[]>> {
+    return request<InventoryItem[]>(`/inventory/warehouses/${encodeURIComponent(warehouseId)}`, {}, { requireAuth: true });
+  },
+
+  changeStock(direction: 'stock-in' | 'stock-out', payload: StockChange): Promise<ApiResult<InventoryItem>> {
+    return request<InventoryItem>(`/inventory/${direction}`, { method: 'POST', body: json(payload) }, { requireAuth: true });
+  },
+
+  setLowStockThreshold(itemId: string, threshold: number): Promise<ApiResult<InventoryItem>> {
+    return request<InventoryItem>(`/inventory/items/${encodeURIComponent(itemId)}/low-stock-threshold?threshold=${threshold}`, { method: 'PATCH' }, { requireAuth: true });
   },
 
   /** Giá, phí ship và tồn kho hiện tại, cùng công thức với lúc đặt hàng. Không tạo đơn. */
