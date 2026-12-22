@@ -428,7 +428,7 @@ export default function App() {
         )}
       </main>
 
-      <Footer />
+      {pageView !== 'studio' && <Footer />}
 
       {/* SHOPPING CART DRAWER (DARK LUXURY GLASS) */}
       {isCartOpen && (
