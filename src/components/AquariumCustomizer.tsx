@@ -8,7 +8,6 @@ import type { CompatibilityResult, UserDesignResponse } from '../services/api';
 import type { AddToCartInput } from '../cart';
 import { toast } from './Toast';
 import { StudioScene, type ViewId } from '../studio/StudioScene';
-import { loadThumbnails } from '../studio/thumbnails';
 import { useDesign } from '../studio/useDesign';
 import {
   BACKDROPS, DECOR, FALLBACK_PRICES, FISH, MAX_DECOR, MAX_FISH, MOODS, STANDS, TANKS, TEMPLATES,
@@ -70,7 +69,6 @@ export const AquariumCustomizer: React.FC<AquariumCustomizerProps> = ({ onAddToC
   const [rulers, setRulers] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [showBill, setShowBill] = useState(false);
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [bio, setBio] = useState<{ state: 'idle' | 'checking' | 'done' | 'offline'; result: CompatibilityResult | null }>({ state: 'idle', result: null });
   const [saving, setSaving] = useState(false);
@@ -105,9 +103,6 @@ export const AquariumCustomizer: React.FC<AquariumCustomizerProps> = ({ onAddToC
 
   useEffect(() => {
     let mounted = true;
-    const t = window.setTimeout(() => {
-      loadThumbnails().then((r) => { if (mounted) setThumbs(r); });
-    }, 300);
     (async () => {
       const studio = (await api.getCategories())?.find((c) => c.slug === 'linh-kien-studio-3d');
       const products = studio && (await api.getProducts({ categoryId: studio.id, size: 50 }));
@@ -116,7 +111,6 @@ export const AquariumCustomizer: React.FC<AquariumCustomizerProps> = ({ onAddToC
     })();
     return () => {
       mounted = false;
-      window.clearTimeout(t);
     };
   }, []);
 
@@ -317,7 +311,7 @@ export const AquariumCustomizer: React.FC<AquariumCustomizerProps> = ({ onAddToC
             <div className="st-stack">
               {keysOf(TEMPLATES).map((id) => (
                 <button key={id} type="button" className="st-template" onClick={() => applyTemplate(id)}>
-                  <Thumb src={thumbs[`t-${id}`]} />
+                  <Thumb name={`t-${id}`} />
                   <span><b>{TEMPLATES[id].label}</b><small>{TEMPLATES[id].note}</small></span>
                 </button>
               ))}
@@ -331,7 +325,7 @@ export const AquariumCustomizer: React.FC<AquariumCustomizerProps> = ({ onAddToC
               <div className="st-stack" role="radiogroup" aria-label="Dáng bể">
                 {keysOf(TANKS).map((id) => (
                   <Choice key={id} on={design.shape === id} onClick={() => { if (id !== design.shape) change((d) => changeShape(d, id)); }}
-                    media={<Thumb src={thumbs[`s-${id}`]} />} title={TANKS[id].label}
+                    media={<Thumb name={`s-${id}`} />} title={TANKS[id].label}
                     note={`${TANKS[id].cm.join(' × ')} cm · ${TANKS[id].liters} lít`} price={vnd(priceOf(TANKS[id].sku))} />
                 ))}
               </div>
@@ -357,7 +351,7 @@ export const AquariumCustomizer: React.FC<AquariumCustomizerProps> = ({ onAddToC
             <>
               <div className="st-stack">
                 {keysOf(DECOR).map((kind) => (
-                  <DecorCard key={kind} kind={kind} thumb={thumbs[kind]} price={vnd(priceOf(DECOR[kind].sku))}
+                  <DecorCard key={kind} kind={kind} price={vnd(priceOf(DECOR[kind].sku))}
                     onAdd={() => addDecor(kind)} onDragStart={() => { setSelectedId(null); setIncoming(kind); }} />
                 ))}
               </div>
@@ -385,7 +379,7 @@ export const AquariumCustomizer: React.FC<AquariumCustomizerProps> = ({ onAddToC
                   const n = design.fish[kind];
                   return (
                     <div key={kind} className={`st-fish ${n ? 'is-on' : ''}`}>
-                      <Thumb src={thumbs[kind]} />
+                      <Thumb name={kind} />
                       <div>
                         <b>{f.label}</b>
                         <small>Nước {f.water} · bể từ {f.minLiters} lít{f.school > 1 ? ` · đàn ${f.school}+` : ''}</small>
@@ -515,8 +509,9 @@ export const AquariumCustomizer: React.FC<AquariumCustomizerProps> = ({ onAddToC
   );
 };
 
-function Thumb({ src }: { src?: string }) {
-  return <span className="st-thumb">{src && <img src={src} alt="" draggable={false} />}</span>;
+/** Ảnh chụp sẵn từ mô hình 3D; cách chụp lại: xem studio/thumbnails.ts */
+function Thumb({ name }: { name: string }) {
+  return <span className="st-thumb"><img src={`/studio-thumbs/${name}.webp`} alt="" draggable={false} /></span>;
 }
 
 function Choice({ on, onClick, media, title, note, price }: {
@@ -531,8 +526,8 @@ function Choice({ on, onClick, media, title, note, price }: {
 }
 
 /** Bấm để thêm; dùng chuột kéo ra khỏi thẻ để tự chọn chỗ đặt trong bể. */
-function DecorCard({ kind, thumb, price, onAdd, onDragStart }: {
-  kind: DecorKind; thumb?: string; price: string; onAdd: () => void; onDragStart: () => void;
+function DecorCard({ kind, price, onAdd, onDragStart }: {
+  kind: DecorKind; price: string; onAdd: () => void; onDragStart: () => void;
 }) {
   const dragged = useRef(false);
   const onPointerDown = (e: React.PointerEvent) => {
@@ -555,7 +550,7 @@ function DecorCard({ kind, thumb, price, onAdd, onDragStart }: {
   return (
     <button type="button" className="st-choice st-drag" onPointerDown={onPointerDown} onClick={() => { if (!dragged.current) onAdd(); }}
       aria-label={`Thêm ${DECOR[kind].label} vào bể`}>
-      <Thumb src={thumb} />
+      <Thumb name={kind} />
       <span><b>{DECOR[kind].label}</b><small>{DECOR[kind].note}</small><span className="st-price">{price}</span></span>
       <Plus size={18} className="st-plus" />
     </button>

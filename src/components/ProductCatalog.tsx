@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { ShoppingCart, Star, Tag, Fish, Layers, Leaf, Wrench, ChevronRight, Box, Sparkles, Database } from 'lucide-react';
-import { Product3DModal } from './Product3DModal';
 import { api } from '../services/api';
+
+const Product3DModal = lazy(() => import('./Product3DModal').then((m) => ({ default: m.Product3DModal })));
 
 export interface Product {
   id: string;
@@ -248,7 +249,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                 fontWeight: 800,
               }}
             >
-              {isLiveDb ? 'Đồng bộ PostgreSQL Live (Port 8080)' : 'Bộ Sưu Tập Studio'}
+              {isLiveDb ? 'Đồng bộ PostgreSQL Live' : 'Bộ Sưu Tập Studio'}
             </span>
           </div>
 
@@ -584,11 +585,13 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
 
       {/* Interactive 3D Product Modal */}
       {selected3DProduct && (
-        <Product3DModal
-          product={selected3DProduct}
-          onClose={() => setSelected3DProduct(null)}
-          onAddToCart={handleAdd}
-        />
+        <Suspense fallback={<div role="status" style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'grid', placeItems: 'center', background: 'rgba(15, 23, 42, 0.78)', color: '#ffffff' }}>Đang tải mô hình 3D…</div>}>
+          <Product3DModal
+            product={selected3DProduct}
+            onClose={() => setSelected3DProduct(null)}
+            onAddToCart={handleAdd}
+          />
+        </Suspense>
       )}
     </section>
   );

@@ -4,17 +4,20 @@ import {
 } from './design';
 import { DECOR_MATERIAL, FISH_SPEC, buildTank, decorGeometry, disposeGroup, fishGeometry, underwaterMaterial } from './models';
 
-let cache: Promise<Record<string, string>> | null = null;
-
-/** Chụp ảnh thu nhỏ từ chính mô hình 3D trong bể. Chạy một lần rồi giải phóng ngữ cảnh WebGL. */
-export function loadThumbnails(): Promise<Record<string, string>> {
-  cache ??= render().catch(() => ({}));
-  return cache;
-}
+/*
+ * Công cụ cho lập trình viên, không nằm trong bản build: chụp ảnh cho public/studio-thumbs/.
+ * Chạy lại khi đổi mô hình, mẫu hoặc loại bể. Mở trang bằng `npm run dev`, dán vào console rồi chép các file tải về:
+ *
+ *   const { renderThumbnails } = await import('/src/studio/thumbnails.ts');
+ *   for (const [k, href] of Object.entries(await renderThumbnails())) {
+ *     Object.assign(document.createElement('a'), { href, download: `${k}.webp` }).click();
+ *     await new Promise((r) => setTimeout(r, 200));
+ *   }
+ */
 
 const nextFrame = () => new Promise<void>((resolve) => { window.setTimeout(resolve, 0); });
 
-async function render() {
+export async function renderThumbnails() {
   const out: Record<string, string> = {};
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(320, 220, false);
@@ -36,7 +39,7 @@ async function render() {
     camera.position.copy(new THREE.Vector3(...dir).normalize().multiplyScalar(dist)).add(center);
     camera.lookAt(center);
     renderer.render(scene, camera);
-    out[key] = renderer.domElement.toDataURL('image/png');
+    out[key] = renderer.domElement.toDataURL('image/webp', 0.9);
     scene.remove(object);
   };
 

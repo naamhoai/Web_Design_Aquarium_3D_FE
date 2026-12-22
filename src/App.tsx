@@ -1,8 +1,7 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { SplashScreen } from './components/SplashScreen';
 import { Navbar } from './components/Navbar';
 import { HeroCinematic } from './components/HeroCinematic';
-import { AquariumCustomizer } from './components/AquariumCustomizer';
 import { ProductCatalog } from './components/ProductCatalog';
 import type { Product } from './components/ProductCatalog';
 import { Footer } from './components/Footer';
@@ -19,6 +18,9 @@ import {
   Sparkles, Trash2, X, ShieldCheck, ArrowRight, AlertTriangle,
   Fish, Layers, Leaf, Wrench, Star, Truck, RotateCcw, Headphones
 } from 'lucide-react';
+
+// Tách Three.js khỏi gói tải đầu: chỉ tải khi khách mở Studio
+const AquariumCustomizer = lazy(() => import('./components/AquariumCustomizer').then((m) => ({ default: m.AquariumCustomizer })));
 
 export default function App() {
   // Intro Splash screen:
@@ -193,12 +195,14 @@ export default function App() {
       <main style={{ marginTop: '72px', flex: 1 }}>
         {pageView === 'studio' ? (
           /* DEDICATED 3D STUDIO PAGE */
-          <AquariumCustomizer
-            onAddToCart={handleAddToCart}
-            onBackToStore={() => handleNavigate('home')}
-            initialDesign={sharedDesign}
-            onRequireLogin={() => setIsAuthOpen(true)}
-          />
+          <Suspense fallback={<div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#94a3b8' }}>Đang tải Studio 3D…</div>}>
+            <AquariumCustomizer
+              onAddToCart={handleAddToCart}
+              onBackToStore={() => handleNavigate('home')}
+              initialDesign={sharedDesign}
+              onRequireLogin={() => setIsAuthOpen(true)}
+            />
+          </Suspense>
         ) : (
           /* STORE MAIN PAGE */
           <>
