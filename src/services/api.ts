@@ -206,8 +206,6 @@ export interface SubOrderResponse {
   storeName?: string;
   subtotal: number;
   shippingFee: number;
-  commissionAmount: number;
-  payoutAmount: number;
   status: string;
   createdAt?: string;
   items: OrderItemResponse[];
