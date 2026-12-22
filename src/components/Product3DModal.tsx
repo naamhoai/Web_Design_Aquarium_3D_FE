@@ -493,11 +493,14 @@ export const Product3DModal: React.FC<Product3DModalProps> = ({ product, onClose
 
             <button
               onClick={handleAddToCart}
+              disabled={product.soldOut}
               className="btn-primary flex align-center gap-2"
               style={{
                 padding: '14px 24px',
                 fontSize: '14px',
                 background: added ? '#059669' : undefined,
+                opacity: product.soldOut ? 0.5 : 1,
+                cursor: product.soldOut ? 'not-allowed' : 'pointer',
                 transition: 'background 0.3s ease',
               }}
             >
@@ -509,7 +512,7 @@ export const Product3DModal: React.FC<Product3DModalProps> = ({ product, onClose
               ) : (
                 <>
                   <ShoppingCart size={17} />
-                  <span>Thêm Vào Giỏ Hàng</span>
+                  <span>{product.soldOut ? 'Hết Hàng' : 'Thêm Vào Giỏ Hàng'}</span>
                 </>
               )}
             </button>

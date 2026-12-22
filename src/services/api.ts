@@ -53,7 +53,7 @@ export interface BackendProduct {
   price?: number;
   originalPrice?: number;
   /** Các biến thể đang bán, biến thể mặc định đứng đầu. */
-  variants?: { sku: string; name: string; price: number; originalPrice?: number | null }[];
+  variants?: { sku: string; name: string; price: number; originalPrice?: number | null; inStock?: boolean }[];
 }
 
 export interface BackendCategory {

@@ -20,7 +20,9 @@ export interface Product {
   /** SKU để đặt hàng. Không có => sản phẩm trưng bày (chế độ Demo), chưa thể đặt. */
   sku?: string;
   /** Các loại đang bán. Chỉ hiện ô chọn khi có từ 2 loại. */
-  variants?: { sku: string; name: string; price: number; originalPrice?: number }[];
+  variants?: { sku: string; name: string; price: number; originalPrice?: number; inStock: boolean }[];
+  /** Loại đang chọn đã hết hàng. */
+  soldOut?: boolean;
 }
 
 interface ProductCatalogProps {
@@ -194,6 +196,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                 name: v.name,
                 price: Number(v.price),
                 originalPrice: realOriginalPrice(Number(v.price), v.originalPrice),
+                inStock: v.inStock !== false,
               })),
               description: bp.shortDescription || fallbackMatch?.description || 'Sản phẩm thủy sinh cao cấp chuẩn Studio.',
               badge: bp.isCombo ? 'Combo 3D' : bp.isLivestock ? 'Cá Cảnh Live' : bp.is3dCustomizable ? '3D Config' : undefined,
@@ -220,10 +223,12 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
       ? products
       : products.filter((p) => p.category === activeCategory);
 
-  /** Sản phẩm với SKU và giá của loại khách đang chọn. */
+  /** Sản phẩm với SKU và giá của loại khách đang chọn; chưa chọn thì lấy loại đầu tiên còn hàng. */
   const withChosenVariant = (product: Product): Product => {
-    const chosen = product.variants?.find((v) => v.sku === chosenSkus[product.id]);
-    return chosen ? { ...product, sku: chosen.sku, price: chosen.price, originalPrice: chosen.originalPrice } : product;
+    const variants = product.variants;
+    if (!variants || variants.length < 2) return product;
+    const chosen = variants.find((v) => v.sku === chosenSkus[product.id]) ?? variants.find((v) => v.inStock) ?? variants[0];
+    return { ...product, sku: chosen.sku, price: chosen.price, originalPrice: chosen.originalPrice, soldOut: !chosen.inStock };
   };
 
   const variantPicker = (product: Product) => product.variants && product.variants.length > 1 && (
@@ -234,7 +239,9 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
         onChange={(e) => setChosenSkus((prev) => ({ ...prev, [product.id]: e.target.value }))}
       >
         {product.variants.map((v) => (
-          <option key={v.sku} value={v.sku}>{v.name} - {v.price.toLocaleString()}đ</option>
+          <option key={v.sku} value={v.sku} disabled={!v.inStock}>
+            {v.name} - {v.price.toLocaleString()}đ{!v.inStock && ' (hết hàng)'}
+          </option>
         ))}
       </select>
     </div>
@@ -579,6 +586,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
 
                     <button
                       onClick={() => handleAdd(product)}
+                      disabled={product.soldOut}
                       style={{
                         width: '38px',
                         height: '38px',
@@ -588,7 +596,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                           ? '#10b981'
                           : 'linear-gradient(135deg, #06b6d4, #2563eb)',
                         color: '#fff',
-                        cursor: 'pointer',
+                        cursor: product.soldOut ? 'not-allowed' : 'pointer',
+                        opacity: product.soldOut ? 0.4 : 1,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -596,8 +605,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                         boxShadow: '0 4px 14px rgba(6, 182, 212, 0.3)',
                         transform: isAdded ? 'scale(1.15)' : 'scale(1)',
                       }}
-                      title="Thêm vào giỏ hàng"
-                      aria-label={`Thêm ${product.name} vào giỏ hàng`}
+                      title={product.soldOut ? 'Hết hàng' : 'Thêm vào giỏ hàng'}
+                      aria-label={product.soldOut ? `${product.name} hết hàng` : `Thêm ${product.name} vào giỏ hàng`}
                     >
                       <ShoppingCart size={15} />
                     </button>
