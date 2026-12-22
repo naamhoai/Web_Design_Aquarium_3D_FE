@@ -72,6 +72,20 @@ export const Navbar: React.FC<NavbarProps> = ({
     setIsOpen(false);
   };
 
+  // Thanh trên không đủ chỗ ở điện thoại và máy tính bảng nên các nút tài khoản nằm trong menu
+  const drawerItems: { label: string; onClick?: () => void }[] = [
+    ...navLinks.map((link) => ({ label: link.label, onClick: () => handleLinkClick(link.id) })),
+    ...(currentUser?.role === 'SUPPLIER'
+      ? [{ label: 'Kênh người bán', onClick: () => handleLinkClick('supplier') }]
+      : []),
+    ...(currentUser
+      ? [
+          { label: 'Đơn hàng của tôi', onClick: onOpenOrders },
+          { label: 'Đăng xuất', onClick: onLogout },
+        ]
+      : [{ label: 'Đăng Nhập', onClick: onOpenAuth }]),
+  ];
+
   return (
     <nav
       style={{
@@ -203,6 +217,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex align-center gap-2" style={{ zIndex: 1002 }}>
           <button
             type="button"
+            className="hide-mobile"
             aria-label="Tìm sản phẩm"
             title="Tìm sản phẩm"
             onClick={() => handleLinkClick('shop')}
@@ -224,6 +239,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* User Auth Profile / Login Button */}
           {currentUser ? (
             <div
+              className="hide-mobile"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -250,7 +266,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 {currentUser.fullName ? currentUser.fullName.charAt(0).toUpperCase() : 'U'}
               </div>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#f8fafc' }} className="hide-mobile">
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#f8fafc' }}>
                 {currentUser.fullName?.split(' ').slice(-1)[0] || 'Khách'}
               </span>
               {currentUser.role === 'SUPPLIER' && (
@@ -294,6 +310,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           ) : (
             <button
               type="button"
+              className="hide-mobile"
               onClick={onOpenAuth}
               style={{
                 display: 'flex',
@@ -311,13 +328,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
             >
               <User size={15} color="#38bdf8" />
-              <span className="hide-mobile">Đăng Nhập</span>
+              <span>Đăng Nhập</span>
             </button>
           )}
 
           {/* Cart */}
           <button
             onClick={onCartClick}
+            aria-label="Giỏ hàng"
             style={{
               background: 'rgba(56, 189, 248, 0.1)',
               border: '1px solid rgba(56, 189, 248, 0.25)',
@@ -412,12 +430,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             display: 'flex',
             flexDirection: 'column',
             gap: '20px',
+            overflowY: 'auto',
           }}
         >
-          {navLinks.map((link) => (
+          {drawerItems.map((item) => (
             <button
-              key={link.id}
-              onClick={() => handleLinkClick(link.id)}
+              key={item.label}
+              onClick={() => {
+                setIsOpen(false);
+                item.onClick?.();
+              }}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -431,7 +453,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 fontFamily: 'var(--font-heading)',
               }}
             >
-              {link.label}
+              {item.label}
             </button>
           ))}
           <button
@@ -446,7 +468,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       )}
 
       <style>{`
-        @media (max-width: 768px) {
+        @media (max-width: 1100px) {
           .hide-mobile { display: none !important; }
           .show-mobile-inline { display: inline-flex !important; }
         }
