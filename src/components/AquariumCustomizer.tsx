@@ -1,771 +1,600 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ShoppingCart, RefreshCw, Compass, Info, Ruler, Droplets, Fish as FishIcon,
-  Camera, Square, Hexagon, Circle, Sun, Moon, Sparkles, TreePine, Mountain, Layers,
+  AlertTriangle, ArrowLeft, Box, CheckCircle2, ChevronUp, Copy, Eye, EyeOff, Fish as FishIcon, LayoutTemplate, Leaf,
+  Loader2, Minus, Plus, Redo2, RotateCcw, RotateCw, Ruler, Share2, ShoppingCart, Sun, Trash2, Undo2, X,
 } from 'lucide-react';
-import { Button } from './Button';
-import { IconButton } from './IconButton';
-import { Segmented } from './Segmented';
-import { SectionHeader } from './SectionHeader';
-import { Tag } from './Tag';
+import { api } from '../services/api';
+import type { CompatibilityResult, UserDesignResponse } from '../services/api';
+import type { AddToCartInput } from '../cart';
 import { toast } from './Toast';
+import { StudioScene, type ViewId } from '../studio/StudioScene';
+import { loadThumbnails } from '../studio/thumbnails';
+import { useDesign } from '../studio/useDesign';
 import {
-  ConfiguratorScene, type SceneItem, type CameraPreset,
-} from '../three/ConfiguratorScene';
-import type { TankShape, StandStyle, BackgroundTheme } from '../three/tank/AquariumTank';
-import type { LightingPreset } from '../three/tank/LightingRig';
-import type { FishSpecies } from '../three/ProceduralFish';
+  BACKDROPS, DECOR, FALLBACK_PRICES, FISH, MAX_DECOR, MAX_FISH, MOODS, STANDS, TANKS, TEMPLATES,
+  changeShape, clampDecor, clampScale, designLines, deserialize, fishTotal, fromTemplate, keysOf, newId, placeNew, serialize, toCartLines,
+  type DecorItem, type DecorKind, type Design, type FishKind, type P2, type TemplateId,
+} from '../studio/design';
+import '../studio/studio.css';
 
-type Panel = 'shape' | 'background' | 'lighting';
-type PresetId = 'iwagumi' | 'biotope' | 'dutch' | 'custom';
+const DRAFT_KEY = 'aquarium_studio_draft';
+const vnd = (n: number) => `${n.toLocaleString('vi-VN')}₫`;
 
-const SHAPE_LABEL: Record<TankShape, string> = {
-  rectangle: 'Bể Chữ Nhật Siêu Trong',
-  hexagon: 'Bể Lục Giác Nghệ Thuật',
-  bowl: 'Bể Tròn Mini',
-};
-
-const STAND_LABEL: Record<StandStyle, string> = {
-  wood: 'Kệ Gỗ Sồi Cổ Điển',
-  metal: 'Kệ Khung Sắt Tĩnh Điện',
-  none: 'Không lấy kệ',
-};
-
-const BG_LABEL: Record<BackgroundTheme, string> = {
-  'deep-blue': 'Thủy Cung Huyền Bí',
-  'amazon-forest': 'Rừng Thủy Sinh Amazon',
-  'ancient-ruins': 'Cổ Trấn Đổ Nát',
-};
-
-const PRICES = {
-  shapes: { rectangle: 1500000, hexagon: 2200000, bowl: 950000 },
-  stands: { wood: 800000, metal: 1200000, none: 0 },
-  backgrounds: { 'deep-blue': 150000, 'amazon-forest': 250000, 'ancient-ruins': 350000 },
-};
-
-const SPECIES_BY_CANVAS_UNUSED: Record<string, FishSpecies> = {
-  goldfish: 'goldfish',
-  angelfish: 'angelfish',
-  tetra: 'neon-tetra',
-  clown: 'goldfish',
-};
-void SPECIES_BY_CANVAS_UNUSED;const CATALOG: SceneItem[] = [
-  {
-    id: 'f-discus', name: 'Cá Đĩa Discus', type: 'fish', price: 250000, color: '#ec4899',
-    canvasType: 'goldfish', species: 'goldfish', swimRadius: 0.5,
-  },
-  {
-    id: 'f-angel', name: 'Cá Thần Tiên', type: 'fish', price: 90000, color: '#e2e8f0',
-    canvasType: 'angelfish', species: 'angelfish', swimRadius: 0.55,
-  },
-  {
-    id: 'f-neon', name: 'Cá Neon Xanh', type: 'fish', price: 15000, color: '#ff2a2a',
-    canvasType: 'tetra', species: 'neon-tetra', swimRadius: 0.6,
-  },
-  {
-    id: 'f-clown', name: 'Cá Hề Nemo', type: 'fish', price: 80000, color: '#ff6b00',
-    canvasType: 'clown', species: 'goldfish', swimRadius: 0.45,
-  },
-  {
-    id: 'd-drift', name: 'Lũa Thủy Sinh Tự Nhiên', type: 'decor', price: 180000,
-    canvasType: 'driftwood', decorGeometry: 'driftwood',
-  },
-  {
-    id: 'd-stone', name: 'Đá Cảnh Rêu Phong', type: 'decor', price: 120000,
-    canvasType: 'stone', decorGeometry: 'stone',
-  },
-  {
-    id: 'd-plant', name: 'Khóm Cây Ráy Lùn', type: 'decor', price: 45000,
-    canvasType: 'plant', plantHue: 'green' as const,
-  },
+type Step = 'template' | 'tank' | 'decor' | 'fish' | 'mood';
+const STEPS: { id: Step; label: string; icon: React.ReactNode; title: string; hint: string }[] = [
+  { id: 'template', label: 'Mẫu', icon: <LayoutTemplate size={20} />, title: 'Bắt đầu từ một mẫu', hint: 'Chọn mẫu gần với ý bạn nhất rồi sửa thoải mái.' },
+  { id: 'tank', label: 'Bể', icon: <Box size={20} />, title: 'Bể, kệ và phông nền', hint: 'Đổi bể lúc nào cũng được, bố cục bên trong được giữ lại.' },
+  { id: 'decor', label: 'Bố cục', icon: <Leaf size={20} />, title: 'Đá, lũa và cây', hint: 'Kéo một món vào bể, hoặc bấm để thả vào chỗ còn trống.' },
+  { id: 'fish', label: 'Cá', icon: <FishIcon size={20} />, title: 'Thả cá', hint: 'Thêm cá để xem chúng bơi và có sống hợp với bể này không.' },
+  { id: 'mood', label: 'Ánh sáng', icon: <Sun size={20} />, title: 'Xem trong phòng', hint: 'Chỉ để ngắm thử, không tính vào giá.' },
 ];
-
-const PRESETS: Record<
-  Exclude<PresetId, 'custom'>,
-  {
-    label: string;
-    desc: string;
-    icon: React.ReactNode;
-    config: {
-      tankShape: TankShape;
-      standStyle: StandStyle;
-      backgroundTheme: BackgroundTheme;
-      lightingPreset: LightingPreset;
-      lightingIntensity: number;
-      itemIds: string[];
-    };
-  }
-> = {
-  iwagumi: {
-    label: 'Iwagumi',
-    desc: 'Tối giản Nhật Bản — đá, rêu, ánh sáng trong.',
-    icon: <Mountain size={16} />,
-    config: {
-      tankShape: 'rectangle',
-      standStyle: 'wood',
-      backgroundTheme: 'amazon-forest',
-      lightingPreset: 'warm',
-      lightingIntensity: 1.1,
-      itemIds: ['d-stone', 'd-stone', 'd-plant'],
-    },
-  },
-  biotope: {
-    label: 'Biotope Amazon',
-    desc: 'Lũa rừng già, neon đàn, ánh sáng ấm rực rỡ.',
-    icon: <TreePine size={16} />,
-    config: {
-      tankShape: 'hexagon',
-      standStyle: 'wood',
-      backgroundTheme: 'amazon-forest',
-      lightingPreset: 'warm',
-      lightingIntensity: 1.2,
-      itemIds: ['d-drift', 'd-plant', 'd-plant', 'f-neon', 'f-neon', 'f-neon'],
-    },
-  },
-  dutch: {
-    label: 'Hà Lan',
-    desc: 'Cây rậm rạp, đèn mạnh, màu sắc rực rỡ.',
-    icon: <Sparkles size={16} />,
-    config: {
-      tankShape: 'rectangle',
-      standStyle: 'metal',
-      backgroundTheme: 'deep-blue',
-      lightingPreset: 'cool',
-      lightingIntensity: 1.3,
-      itemIds: ['d-plant', 'd-plant', 'd-plant', 'd-stone', 'f-discus', 'f-angel'],
-    },
-  },
-};
-
-const CAMERA_PRESETS: { id: CameraPreset; label: string; icon: React.ReactNode }[] = [
-  { id: 'front', label: 'Trước', icon: <Square size={14} /> },
-  { id: 'iso', label: '3/4', icon: <Layers size={14} /> },
-  { id: 'top', label: 'Trên', icon: <Sun size={14} /> },
-  { id: 'closeup', label: 'Cận', icon: <Camera size={14} /> },
+const VIEWS: { id: ViewId; label: string }[] = [
+  { id: 'front', label: 'Trước' }, { id: 'side', label: 'Nghiêng' }, { id: 'top', label: 'Trên' }, { id: 'close', label: 'Cận' }, { id: 'room', label: 'Cả phòng' },
 ];
 
 interface AquariumCustomizerProps {
-  onAddToCart: (item: any) => void;
+  onAddToCart: (item: AddToCartInput) => void;
+  onBackToStore?: () => void;
+  initialDesign?: UserDesignResponse | null;
+  /** Mở hộp thoại đăng nhập (lưu bản vẽ cần tài khoản). */
+  onRequireLogin?: () => void;
 }
 
-export const AquariumCustomizer: React.FC<AquariumCustomizerProps> = ({ onAddToCart }) => {
-  const [tankShape, setTankShape] = useState<TankShape>('rectangle');
-  const [standStyle, setStandStyle] = useState<StandStyle>('wood');
-  const [backgroundTheme, setBackgroundTheme] = useState<BackgroundTheme>('amazon-forest');
-  const [addedItems, setAddedItems] = useState<SceneItem[]>([]);
-  const [lightingPreset, setLightingPreset] = useState<LightingPreset>('warm');
-  const [lightingIntensity, setLightingIntensity] = useState(1.1);
-  const [activePanel, setActivePanel] = useState<Panel>('shape');
-  const [activePreset, setActivePreset] = useState<PresetId>('custom');
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('iso');
-  const [autoRotate, setAutoRotate] = useState(false);
+function loadShared(d: UserDesignResponse): Design | null {
+  try {
+    return deserialize(d.name, d.tankDimensions, d.sceneData);
+  } catch {
+    return null;
+  }
+}
 
-  const reducedMotion = useMemo(
-    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    []
+function loadDraft(): Design | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw) as { name?: unknown; tankDimensions?: unknown; sceneData?: unknown };
+    return deserialize(typeof o.name === 'string' ? o.name : TEMPLATES.empty.design.name, o.tankDimensions, o.sceneData);
+  } catch {
+    return null;
+  }
+}
+
+export const AquariumCustomizer: React.FC<AquariumCustomizerProps> = ({ onAddToCart, onBackToStore, initialDesign, onRequireLogin }) => {
+  const { design, change, checkpoint, live, undo, redo, canUndo, canRedo } = useDesign(
+    () => (initialDesign && loadShared(initialDesign)) || loadDraft() || fromTemplate('amazon'),
   );
+  const [step, setStep] = useState<Step>('template');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [incoming, setIncoming] = useState<DecorKind | null>(null);
+  const [view, setView] = useState<{ id: ViewId; nonce: number }>({ id: 'side', nonce: 0 });
+  const [rulers, setRulers] = useState(false);
+  const [viewing, setViewing] = useState(false);
+  const [showBill, setShowBill] = useState(false);
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [prices, setPrices] = useState<Record<string, number>>({});
+  const [bio, setBio] = useState<{ state: 'idle' | 'checking' | 'done' | 'offline'; result: CompatibilityResult | null }>({ state: 'idle', result: null });
+  const [saving, setSaving] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+
+  const reducedMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  const selected = design.decor.find((it) => it.id === selectedId) ?? null;
+  const lines = designLines(design);
+  const priceOf = (sku: string) => prices[sku] ?? FALLBACK_PRICES[sku] ?? 0;
+  const total = lines.reduce((sum, l) => sum + priceOf(l.sku) * l.quantity, 0);
+  const swimming = fishTotal(design);
+
+  // Link chia sẻ tải xong sau khi Studio đã mở
+  const openedShare = useRef(initialDesign?.id ?? null);
   useEffect(() => {
-    if (reducedMotion) setAutoRotate(false);
-  }, [reducedMotion]);
+    if (!initialDesign || openedShare.current === initialDesign.id) return;
+    openedShare.current = initialDesign.id;
+    const shared = loadShared(initialDesign);
+    if (shared) change(() => shared);
+    else toast({ kind: 'danger', message: 'Không mở được bản thiết kế này.' });
+  }, [initialDesign, change]);
 
-  const totalPrice =
-    PRICES.shapes[tankShape] +
-    PRICES.stands[standStyle] +
-    PRICES.backgrounds[backgroundTheme] +
-    addedItems.reduce((acc, it) => acc + it.price, 0);
+  // Tự lưu nháp trên máy để tải lại trang không mất công
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ name: design.name, ...serialize(design) }));
+      } catch { /* trình duyệt chặn lưu trữ: bỏ qua */ }
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [design]);
 
-  const ecosystemStats = useMemo(() => {
-    const fish = addedItems.filter((it) => it.type === 'fish').length;
-    const decor = addedItems.filter((it) => it.type === 'decor').length;
-    return { fish, decor };
-  }, [addedItems]);
+  useEffect(() => {
+    let mounted = true;
+    const t = window.setTimeout(() => {
+      loadThumbnails().then((r) => { if (mounted) setThumbs(r); });
+    }, 300);
+    (async () => {
+      const studio = (await api.getCategories())?.find((c) => c.slug === 'linh-kien-studio-3d');
+      const products = studio && (await api.getProducts({ categoryId: studio.id, size: 50 }));
+      if (!mounted || !products) return;
+      setPrices(Object.fromEntries(products.map((p) => [p.defaultVariantSku ?? p.sku, Number(p.price ?? p.basePrice)])));
+    })();
+    return () => {
+      mounted = false;
+      window.clearTimeout(t);
+    };
+  }, []);
 
-  const applyPreset = (id: Exclude<PresetId, 'custom'>) => {
-    const p = PRESETS[id];
-    setTankShape(p.config.tankShape);
-    setStandStyle(p.config.standStyle);
-    setBackgroundTheme(p.config.backgroundTheme);
-    setLightingPreset(p.config.lightingPreset);
-    setLightingIntensity(p.config.lightingIntensity);
-    setAddedItems(
-      p.config.itemIds
-        .map((cid) => CATALOG.find((c) => c.id === cid))
-        .filter((c): c is SceneItem => Boolean(c))
-        .map((c, i) => ({ ...c, id: `${c.id}-${Date.now()}-${i}` }))
-    );
-    setActivePreset(id);
-    setActivePanel('shape');
-    toast({ kind: 'info', message: `Đã áp dụng preset phong cách ${p.label}.` });
-  };
-
-  const handleAddItem = (item: SceneItem) => {
-    if (addedItems.length >= 12) {
-      toast({ kind: 'warning', message: 'Bể đã đạt số lượng vật phẩm tối đa để đảm bảo môi trường sinh thái.' });
+  // Hỏi server xem các loài có hợp nhau và hợp bể không
+  const { fish, shape } = design;
+  useEffect(() => {
+    const present = keysOf(FISH).filter((k) => fish[k] > 0);
+    if (present.length === 0) {
+      setBio({ state: 'idle', result: null });
       return;
     }
-    setAddedItems((prev) => {
-      const next = [...prev, { ...item, id: `${item.id}-${Date.now()}-${prev.length}` }];
-      markCustom();
-      return next;
-    });
-  };
-
-  const handleRemoveItem = (id: string) => {
-    setAddedItems((prev) => {
-      const next = prev.filter((it) => it.id !== id);
-      markCustom();
-      return next;
-    });
-  };
-
-  const markCustom = () => setActivePreset('custom');
-
-  const handleReset = () => {
-    setAddedItems([]);
-    setTankShape('rectangle');
-    setStandStyle('wood');
-    setBackgroundTheme('amazon-forest');
-    setLightingPreset('warm');
-    setLightingIntensity(1.1);
-    setActivePreset('custom');
-    setActivePanel('shape');
-    toast({ kind: 'info', message: 'Đã làm mới toàn bộ cấu hình bể cá.' });
-  };
-
-  const handleSaveToCart = () => {
-    const customConfig = {
-      id: `custom-tank-${Date.now()}`,
-      name: `Bể Cá 3D — ${SHAPE_LABEL[tankShape]} (${PRESETS[activePreset as keyof typeof PRESETS]?.label ?? 'Custom'})`,
-      price: totalPrice,
-      image: '/assets/custom_tank_placeholder.png',
-      isCustom: true,
-      description: `Bể: ${SHAPE_LABEL[tankShape]} · Kệ: ${STAND_LABEL[standStyle]} · Phông nền: ${BG_LABEL[backgroundTheme]} · Ánh sáng: ${lightingPreset}. Gồm ${ecosystemStats.fish} sinh vật & ${ecosystemStats.decor} vật trang trí.`,
-      details: {
-        presetId: activePreset,
-        tankShape, standStyle, backgroundTheme,
-        lightingPreset, lightingIntensity,
-        addedItems,
-        ecosystem: ecosystemStats,
-      },
+    let cancelled = false;
+    setBio((b) => ({ ...b, state: 'checking' }));
+    const t = window.setTimeout(async () => {
+      const result = await api.checkCompatibility(
+        present.map((k) => FISH[k].speciesId), TANKS[shape].liters,
+        Object.fromEntries(present.map((k) => [FISH[k].speciesId, fish[k]])),
+      );
+      if (!cancelled) setBio({ state: result ? 'done' : 'offline', result });
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
     };
-    onAddToCart(customConfig);
-    toast({ kind: 'success', message: '🎉 Đã lưu thiết kế bể cá 3D vào giỏ hàng!' });
+  }, [fish, shape]);
+
+  // ------------------------------------------------------------ Thao tác với đồ trang trí
+
+  const editItem = useCallback((item: DecorItem) => {
+    live((d) => ({ ...d, decor: d.decor.map((it) => (it.id === item.id ? item : it)) }));
+  }, [live]);
+
+  const addDecor = (kind: DecorKind, at?: P2) => {
+    if (design.decor.length >= MAX_DECOR) {
+      toast({ kind: 'warning', message: `Bể chứa tối đa ${MAX_DECOR} món trang trí. Bỏ bớt một món để thêm món mới.` });
+      return;
+    }
+    const item = placeNew(design, kind, at);
+    change((d) => ({ ...d, decor: [...d.decor, item] }));
+    setSelectedId(item.id);
   };
 
-  const tabOptions = [
-    { value: 'shape' as const, label: 'Hình dạng', icon: <Square size={14} /> },
-    { value: 'background' as const, label: 'Phông nền', icon: <Mountain size={14} /> },
-    { value: 'lighting' as const, label: 'Ánh sáng', icon: <Sun size={14} /> },
-  ];
+  const dropRef = useRef(addDecor);
+  useEffect(() => { dropRef.current = addDecor; });
+  const handleDrop = useCallback((kind: DecorKind, at: P2 | null) => {
+    setIncoming(null);
+    if (at) dropRef.current(kind, at);
+  }, []);
 
-  const fishCount = ecosystemStats.fish;
-  const decorCount = ecosystemStats.decor;
-  const sizeLabel =
-    tankShape === 'rectangle' ? '90×45×45 cm' : tankShape === 'hexagon' ? '70×70×60 cm' : '40×40×35 cm';
-  const volumeLabel =
-    tankShape === 'rectangle' ? '180 L' : tankShape === 'hexagon' ? '120 L' : '30 L';
+  const patchSelected = useCallback((patch: (it: DecorItem) => DecorItem) => {
+    change((d) => ({ ...d, decor: d.decor.map((it) => (it.id === selectedId ? clampDecor(d.shape, patch(it)) : it)) }));
+  }, [change, selectedId]);
+
+  const removeSelected = useCallback(() => {
+    change((d) => ({ ...d, decor: d.decor.filter((it) => it.id !== selectedId) }));
+    setSelectedId(null);
+  }, [change, selectedId]);
+
+  const duplicateSelected = () => {
+    if (!selected) return;
+    if (design.decor.length >= MAX_DECOR) {
+      toast({ kind: 'warning', message: `Bể chứa tối đa ${MAX_DECOR} món trang trí.` });
+      return;
+    }
+    const copy = clampDecor(design.shape, { ...selected, id: newId(), x: selected.x + 0.28, z: selected.z + 0.1, r: selected.r + 0.8, seed: selected.seed + 1 });
+    change((d) => ({ ...d, decor: [...d.decor, copy] }));
+    setSelectedId(copy.id);
+  };
+
+  const setFish = (kind: FishKind, n: number) => {
+    const others = swimming - design.fish[kind];
+    const next = Math.max(0, Math.min(n, MAX_FISH - others));
+    if (n > next) toast({ kind: 'warning', message: `Studio hiển thị tối đa ${MAX_FISH} con cá.` });
+    change((d) => ({ ...d, fish: { ...d.fish, [kind]: next } }));
+  };
+
+  // Phím tắt
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || shareUrl) return;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
+        e.preventDefault();
+        if (key === 'y' || e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') {
+        setSelectedId(null);
+        setViewing(false);
+        setShowBill(false);
+        return;
+      }
+      if (!selectedId) return;
+      const nudge = 0.06;
+      const moves: Record<string, (it: DecorItem) => DecorItem> = {
+        arrowleft: (it) => ({ ...it, x: it.x - nudge }),
+        arrowright: (it) => ({ ...it, x: it.x + nudge }),
+        arrowup: (it) => ({ ...it, z: it.z - nudge }),
+        arrowdown: (it) => ({ ...it, z: it.z + nudge }),
+        r: (it) => ({ ...it, r: it.r + Math.PI / 12 }),
+        '+': (it) => ({ ...it, s: clampScale(it.s * 1.1) }),
+        '=': (it) => ({ ...it, s: clampScale(it.s * 1.1) }),
+        '-': (it) => ({ ...it, s: clampScale(it.s / 1.1) }),
+      };
+      if (moves[key]) {
+        e.preventDefault();
+        patchSelected(moves[key]);
+      } else if (key === 'delete' || key === 'backspace') {
+        e.preventDefault();
+        removeSelected();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [patchSelected, redo, removeSelected, selectedId, shareUrl, undo]);
+
+  // ------------------------------------------------------------ Lưu & mua
+
+  const displayName = design.name.trim() || TEMPLATES.empty.design.name;
+
+  const handleAddToCart = () => {
+    onAddToCart({
+      id: `custom-tank-${Date.now()}`,
+      name: displayName,
+      price: total,
+      isCustom: true,
+      description: lines.map((l) => (l.quantity > 1 ? `${l.label} ×${l.quantity}` : l.label)).join(' · '),
+      lines: toCartLines(design),
+    });
+    toast({ kind: 'success', message: 'Đã thêm bể của bạn vào giỏ hàng.' });
+  };
+
+  const handleSave = async () => {
+    if (!api.getCurrentUser()) {
+      toast({ kind: 'info', message: 'Đăng nhập để lưu và lấy link chia sẻ. Bản thiết kế vẫn được giữ trên máy này.' });
+      onRequireLogin?.();
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await api.save3DDesign({ name: displayName, ...serialize(design), components: toCartLines(design) });
+      if (res.success && res.data) setShareUrl(`${window.location.origin}/?design=${res.data.shareSlug}`);
+      else {
+        toast({ kind: 'danger', message: res.message || 'Chưa lưu được bản thiết kế. Vui lòng thử lại.' });
+        if (res.status === 401) onRequireLogin?.();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const copyShare = async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast({ kind: 'success', message: 'Đã sao chép link.' });
+    } catch {
+      toast({ kind: 'warning', message: 'Trình duyệt chặn sao chép. Hãy chọn link và sao chép thủ công.' });
+    }
+  };
+
+  const applyTemplate = (id: TemplateId) => {
+    change(() => fromTemplate(id));
+    setSelectedId(null);
+    setView((v) => ({ id: v.id, nonce: v.nonce + 1 }));
+    if (id === 'empty') setStep('tank');
+  };
+
+  const current = STEPS.find((s) => s.id === step)!;
+  const next = STEPS[STEPS.indexOf(current) + 1];
+  const tank = TANKS[design.shape];
 
   return (
-    <section id="customizer" className="section studio-section" aria-labelledby="customizer-title">
-      <div className="container-wide">
-        <SectionHeader
-          eyebrow="Trải Nghiệm Tương Tác 3D"
-          title={
-            <>
-              Tự Thiết Kế <span className="gradient-text">Bể Cá Thủy Sinh</span> Của Bạn
-            </>
-          }
-          description="Chọn bố cục có sẵn, tinh chỉnh hình dáng, phông nền, ánh sáng và thả cá — mọi thay đổi cập nhật tức thì trong bể kính 3D chân thực."
-        />
+    <section id="customizer" className={`st ${viewing ? 'is-viewing' : ''} ${incoming ? 'is-dragging' : ''}`} aria-label="Studio thiết kế bể cá 3D">
+      <nav className="st-rail" aria-label="Các bước thiết kế">
+        {onBackToStore && (
+          <button type="button" className="st-rail-back" onClick={onBackToStore}><ArrowLeft size={18} /><span>Cửa hàng</span></button>
+        )}
+        {STEPS.map((s) => (
+          <button key={s.id} type="button" className="st-rail-btn" aria-current={step === s.id ? 'step' : undefined} onClick={() => setStep(s.id)}>
+            {s.icon}<span>{s.label}</span>
+            {s.id === 'decor' && design.decor.length > 0 && <em>{design.decor.length}</em>}
+            {s.id === 'fish' && swimming > 0 && <em>{swimming}</em>}
+          </button>
+        ))}
+      </nav>
 
-        <div className="studio-shell">
-          {/* ── Full-bleed 3D stage ── */}
-          <div className="studio-stage">
-            <ConfiguratorScene
-              shape={tankShape}
-              stand={standStyle}
-              backgroundTheme={backgroundTheme}
-              items={addedItems}
-              lightingPreset={lightingPreset}
-              lightingIntensity={lightingIntensity}
-              cameraPreset={cameraPreset}
-              autoRotate={autoRotate}
-            />
-            <div className="studio-scrim" aria-hidden />
-            <span className="studio-hint">
-              <Compass size={12} /> Kéo để xoay · Cuộn để phóng to
-            </span>
-          </div>
-
-          {/* ── Floating HUD overlay ── */}
-          <div className="studio-overlay">
-            {/* Top: preset chips + auto-rotate */}
-            <div className="studio-top">
-              <div className="studio-presets" role="tablist" aria-label="Bố cục có sẵn">
-                {(Object.entries(PRESETS) as [keyof typeof PRESETS, typeof PRESETS[keyof typeof PRESETS]][]).map(
-                  ([id, p]) => (
-                    <button
-                      key={id}
-                      role="tab"
-                      aria-selected={activePreset === id}
-                      onClick={() => applyPreset(id)}
-                      className={`studio-preset ${activePreset === id ? 'is-active' : ''}`}
-                      type="button"
-                      title={p.desc}
-                    >
-                      <span className="studio-preset-icon">{p.icon}</span>
-                      <span className="studio-preset-label">{p.label}</span>
-                    </button>
-                  )
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setAutoRotate((v) => !v)}
-                aria-pressed={autoRotate}
-                className={`studio-chip ${autoRotate ? 'is-active' : ''}`}
-              >
-                {autoRotate ? <Sun size={13} /> : <Moon size={13} />}
-                <span>Tự xoay</span>
-              </button>
+      <aside className="st-panel" aria-labelledby="st-panel-title">
+        <header>
+          <h2 id="st-panel-title">{current.title}</h2>
+          <p>{current.hint}</p>
+        </header>
+        <div className="st-panel-body" key={step}>
+          {step === 'template' && (
+            <div className="st-stack">
+              {keysOf(TEMPLATES).map((id) => (
+                <button key={id} type="button" className="st-template" onClick={() => applyTemplate(id)}>
+                  <Thumb src={thumbs[`t-${id}`]} />
+                  <span><b>{TEMPLATES[id].label}</b><small>{TEMPLATES[id].note}</small></span>
+                </button>
+              ))}
+              <p className="st-note">Chọn mẫu sẽ thay bố cục đang có. Bấm hoàn tác nếu đổi ý.</p>
             </div>
+          )}
 
-            {/* Left dock: library */}
-            <aside className="studio-dock studio-dock-left" aria-label="Thư viện cá & trang trí">
-              <div className="studio-dock-head">
-                <FishIcon size={15} />
-                <span>Thư Viện</span>
-                <span className="studio-dock-count">{addedItems.length}/12</span>
-              </div>
-              <div className="studio-dock-body">
-                <ItemsPanel
-                  items={addedItems}
-                  onAdd={handleAddItem}
-                  onRemove={handleRemoveItem}
-                />
-              </div>
-            </aside>
-
-            {/* Right dock: properties + price + actions */}
-            <aside className="studio-dock studio-dock-right" aria-label="Tùy chỉnh bể">
-              <div className="studio-dock-head studio-dock-head-tabs">
-                <Segmented<Panel>
-                  value={activePanel}
-                  options={tabOptions}
-                  onChange={(v) => setActivePanel(v)}
-                  ariaLabel="Chuyển tab tinh chỉnh"
-                />
-                {activePreset === 'custom' ? (
-                  <Tag variant="premium">Custom</Tag>
-                ) : (
-                  <Tag variant="info">{PRESETS[activePreset as keyof typeof PRESETS].label}</Tag>
-                )}
-              </div>
-
-              <div className="studio-dock-body">
-                {activePanel === 'shape' && (
-                  <ShapePanel
-                    shape={tankShape}
-                    stand={standStyle}
-                    onShape={(s) => { setTankShape(s); markCustom(); }}
-                    onStand={(s) => { setStandStyle(s); markCustom(); }}
-                  />
-                )}
-                {activePanel === 'background' && (
-                  <BackgroundPanel
-                    theme={backgroundTheme}
-                    onTheme={(t) => { setBackgroundTheme(t); markCustom(); }}
-                  />
-                )}
-                {activePanel === 'lighting' && (
-                  <LightingPanel
-                    preset={lightingPreset}
-                    intensity={lightingIntensity}
-                    onPreset={(p) => { setLightingPreset(p); markCustom(); }}
-                    onIntensity={setLightingIntensity}
-                  />
-                )}
-              </div>
-
-              <div className="studio-dock-foot">
-                <PriceBreakdown
-                  shape={tankShape}
-                  stand={standStyle}
-                  background={backgroundTheme}
-                  items={addedItems}
-                  total={totalPrice}
-                />
-                <div className="flex gap-2">
-                  <IconButton
-                    size="md"
-                    label="Làm mới"
-                    onClick={handleReset}
-                    icon={<RefreshCw size={16} />}
-                  />
-                  <Button
-                    variant="primary"
-                    size="md"
-                    fullWidth
-                    iconLeft={<ShoppingCart size={16} />}
-                    onClick={handleSaveToCart}
-                  >
-                    Lưu vào giỏ
-                  </Button>
-                </div>
-              </div>
-            </aside>
-
-            {/* Bottom: camera strip + quick stats */}
-            <div className="studio-bottom">
-              <div className="studio-cameras" role="tablist" aria-label="Góc camera">
-                {CAMERA_PRESETS.map((c) => (
-                  <button
-                    key={c.id}
-                    role="tab"
-                    aria-selected={cameraPreset === c.id}
-                    onClick={() => setCameraPreset(c.id)}
-                    className={`studio-camera-btn ${cameraPreset === c.id ? 'is-active' : ''}`}
-                    type="button"
-                  >
-                    {c.icon}
-                    <span>{c.label}</span>
-                  </button>
+          {step === 'tank' && (
+            <>
+              <h3>Dáng bể</h3>
+              <div className="st-stack" role="radiogroup" aria-label="Dáng bể">
+                {keysOf(TANKS).map((id) => (
+                  <Choice key={id} on={design.shape === id} onClick={() => { if (id !== design.shape) change((d) => changeShape(d, id)); }}
+                    media={<Thumb src={thumbs[`s-${id}`]} />} title={TANKS[id].label}
+                    note={`${TANKS[id].cm.join(' × ')} cm · ${TANKS[id].liters} lít`} price={vnd(priceOf(TANKS[id].sku))} />
                 ))}
               </div>
-              <div className="studio-quickstats">
-                <span className="studio-qs"><Ruler size={13} /> {sizeLabel}</span>
-                <span className="studio-qs"><Droplets size={13} /> {volumeLabel}</span>
-                <span className="studio-qs"><FishIcon size={13} /> {fishCount} · {decorCount}</span>
-                <span className="studio-qs studio-qs-total">
-                  <Sparkles size={13} /> {totalPrice.toLocaleString('vi-VN')}₫
-                </span>
+              <h3>Kệ</h3>
+              <div className="st-stack" role="radiogroup" aria-label="Kệ">
+                {keysOf(STANDS).map((id) => (
+                  <Choice key={id} on={design.stand === id}
+                    onClick={() => { change((d) => ({ ...d, stand: id })); if (id !== 'none') setView((v) => ({ id: 'room', nonce: v.nonce + 1 })); }}
+                    title={STANDS[id].label} note={STANDS[id].note} price={STANDS[id].sku ? vnd(priceOf(STANDS[id].sku)) : ''} />
+                ))}
               </div>
+              <h3>Phông nền</h3>
+              <div className="st-stack" role="radiogroup" aria-label="Phông nền">
+                {keysOf(BACKDROPS).map((id) => (
+                  <Choice key={id} on={design.backdrop === id} onClick={() => change((d) => ({ ...d, backdrop: id }))}
+                    media={<i className={`st-swatch st-bg-${id}`} />} title={BACKDROPS[id].label} note={BACKDROPS[id].note} price={vnd(priceOf(BACKDROPS[id].sku))} />
+                ))}
+              </div>
+            </>
+          )}
+
+          {step === 'decor' && (
+            <>
+              <div className="st-stack">
+                {keysOf(DECOR).map((kind) => (
+                  <DecorCard key={kind} kind={kind} thumb={thumbs[kind]} price={vnd(priceOf(DECOR[kind].sku))}
+                    onAdd={() => addDecor(kind)} onDragStart={() => { setSelectedId(null); setIncoming(kind); }} />
+                ))}
+              </div>
+              <h3>Đang có trong bể <span>{design.decor.length}/{MAX_DECOR}</span></h3>
+              {design.decor.length === 0 ? (
+                <p className="st-note">Chưa có gì. Hãy thử một khúc lũa lớn lệch sang một bên, rồi thêm đá và cây quanh gốc.</p>
+              ) : (
+                <div className="st-chips">
+                  {design.decor.map((it, i) => (
+                    <button key={it.id} type="button" aria-pressed={it.id === selectedId} onClick={() => setSelectedId(it.id === selectedId ? null : it.id)}>
+                      {DECOR[it.kind].label} {design.decor.slice(0, i + 1).filter((o) => o.kind === it.kind).length}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {step === 'fish' && (
+            <>
+              <BioReport bio={bio} hasFish={swimming > 0} />
+              <div className="st-stack">
+                {keysOf(FISH).map((kind) => {
+                  const f = FISH[kind];
+                  const n = design.fish[kind];
+                  return (
+                    <div key={kind} className={`st-fish ${n ? 'is-on' : ''}`}>
+                      <Thumb src={thumbs[kind]} />
+                      <div>
+                        <b>{f.label}</b>
+                        <small>Nước {f.water} · bể từ {f.minLiters} lít{f.school > 1 ? ` · đàn ${f.school}+` : ''}</small>
+                        <span className="st-price">{vnd(priceOf(f.sku))}/con</span>
+                      </div>
+                      {n === 0 ? (
+                        <button type="button" className="st-btn" onClick={() => setFish(kind, f.school)}>Thả {f.school} con</button>
+                      ) : (
+                        <div className="st-stepper">
+                          <button type="button" aria-label={`Bớt một ${f.label}`} onClick={() => setFish(kind, n - 1)}><Minus size={16} /></button>
+                          <output aria-label={`Số ${f.label}`}>{n}</output>
+                          <button type="button" aria-label={`Thêm một ${f.label}`} onClick={() => setFish(kind, n + 1)}><Plus size={16} /></button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {step === 'mood' && (
+            <>
+              <div className="st-stack" role="radiogroup" aria-label="Ánh sáng phòng">
+                {keysOf(MOODS).map((id) => (
+                  <Choice key={id} on={design.mood === id} onClick={() => change((d) => ({ ...d, mood: id }))}
+                    media={<i className="st-swatch" style={{ background: MOODS[id].swatch }} />} title={MOODS[id].label} note={MOODS[id].note} />
+                ))}
+              </div>
+              <h3><label htmlFor="st-lamp">Độ sáng đèn bể</label> <span>{Math.round(design.intensity * 100)}%</span></h3>
+              <input id="st-lamp" type="range" min={0.5} max={2} step={0.05} value={design.intensity}
+                onPointerDown={checkpoint} onKeyDown={(e) => { if (e.key.startsWith('Arrow') && !e.repeat) checkpoint(); }}
+                onChange={(e) => { const v = Number(e.target.value); live((d) => ({ ...d, intensity: v })); }} />
+            </>
+          )}
+        </div>
+        {next && <button type="button" className="st-next" onClick={() => setStep(next.id)}>Tiếp: {next.title}</button>}
+      </aside>
+
+      <div className="st-stage">
+        <p className="st-loading">Đang dựng bể 3D</p>
+        <StudioScene design={design} selectedId={selectedId} onSelect={setSelectedId} onEditStart={checkpoint} onEdit={editItem}
+          incoming={incoming} onDrop={handleDrop} view={view} rulers={rulers} reducedMotion={reducedMotion} />
+
+        <div className="st-top">
+          <div className="st-group st-edit">
+            <input className="st-name" value={design.name} maxLength={80} aria-label="Tên bể của bạn" spellCheck={false}
+              onFocus={checkpoint} onChange={(e) => { const name = e.target.value; live((d) => ({ ...d, name })); }} />
+            <button type="button" onClick={undo} disabled={!canUndo} aria-label="Hoàn tác" title="Hoàn tác (Ctrl+Z)"><Undo2 size={18} /></button>
+            <button type="button" onClick={redo} disabled={!canRedo} aria-label="Làm lại" title="Làm lại (Ctrl+Y)"><Redo2 size={18} /></button>
+          </div>
+          <div className="st-group">
+            <button type="button" aria-pressed={rulers} onClick={() => setRulers((v) => !v)} aria-label="Hiện kích thước" title="Hiện kích thước"><Ruler size={18} /></button>
+            <button type="button" aria-pressed={viewing} onClick={() => { setViewing((v) => !v); setSelectedId(null); }}
+              aria-label={viewing ? 'Hiện bảng công cụ' : 'Ẩn bảng công cụ để ngắm bể'} title={viewing ? 'Hiện bảng công cụ' : 'Ẩn bảng công cụ để ngắm bể'}>
+              {viewing ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+        </div>
+
+        <div className="st-low">
+          {selected ? (
+            <div className="st-group st-tools" role="toolbar" aria-label={`Chỉnh ${DECOR[selected.kind].label}`}>
+              <strong>{DECOR[selected.kind].label}</strong>
+              <button type="button" onClick={() => patchSelected((it) => ({ ...it, r: it.r - Math.PI / 12 }))} aria-label="Xoay trái" title="Xoay trái"><RotateCcw size={18} /></button>
+              <button type="button" onClick={() => patchSelected((it) => ({ ...it, r: it.r + Math.PI / 12 }))} aria-label="Xoay phải" title="Xoay phải (R)"><RotateCw size={18} /></button>
+              <button type="button" onClick={() => patchSelected((it) => ({ ...it, s: clampScale(it.s / 1.1) }))} aria-label="Thu nhỏ" title="Thu nhỏ (−)"><Minus size={18} /></button>
+              <button type="button" onClick={() => patchSelected((it) => ({ ...it, s: clampScale(it.s * 1.1) }))} aria-label="Phóng to" title="Phóng to (+)"><Plus size={18} /></button>
+              <button type="button" onClick={duplicateSelected} aria-label="Nhân đôi" title="Nhân đôi"><Copy size={18} /></button>
+              <button type="button" className="is-danger" onClick={removeSelected} aria-label="Bỏ khỏi bể" title="Bỏ khỏi bể (Delete)"><Trash2 size={18} /></button>
+            </div>
+          ) : (
+            <div className="st-group st-views" role="group" aria-label="Góc nhìn">
+              {VIEWS.map((v) => (
+                <button key={v.id} type="button" aria-pressed={view.id === v.id} onClick={() => setView((c) => ({ id: v.id, nonce: c.nonce + 1 }))}>{v.label}</button>
+              ))}
+            </div>
+          )}
+          <p className="st-tip">
+            {selected ? 'Kéo món đồ để dời, kéo chấm cam để xoay.' : 'Kéo để xoay bể, cuộn để lại gần, bấm vào đá hoặc cây để chỉnh.'}
+          </p>
+        </div>
+      </div>
+
+      <footer className="st-bar">
+        <div className="st-facts">
+          <span>{tank.cm.join(' × ')} cm</span>
+          <span>{tank.liters} lít</span>
+          <BioChip bio={bio} hasFish={swimming > 0} onClick={() => { setStep('fish'); setViewing(false); }} />
+        </div>
+        <button type="button" className="st-total" aria-expanded={showBill} onClick={() => setShowBill((v) => !v)}>
+          <small>Tạm tính <ChevronUp size={14} /></small>
+          <b>{vnd(total)}</b>
+        </button>
+        <button type="button" className="st-btn st-save" onClick={handleSave} disabled={saving}>
+          {saving ? <Loader2 size={18} className="spin" /> : <Share2 size={18} />}<span>{saving ? 'Đang lưu' : 'Lưu và chia sẻ'}</span>
+        </button>
+        <button type="button" className="st-btn st-buy" onClick={handleAddToCart}><ShoppingCart size={18} /><span>Thêm vào giỏ</span></button>
+
+        {showBill && (
+          <div className="st-bill" role="region" aria-label="Chi tiết giá">
+            <ul>
+              {lines.map((l) => (
+                <li key={l.sku}><span>{l.label}{l.quantity > 1 && ` × ${l.quantity}`}</span><span>{vnd(priceOf(l.sku) * l.quantity)}</span></li>
+              ))}
+            </ul>
+            <p>Chưa gồm phí giao hàng. Giá cuối được xác nhận khi đặt.</p>
+          </div>
+        )}
+      </footer>
+
+      {shareUrl && (
+        <div className="st-modal" role="dialog" aria-modal="true" aria-labelledby="st-share-title" onClick={() => setShareUrl(null)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setShareUrl(null); }}>
+          <div onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="st-modal-x" aria-label="Đóng" onClick={() => setShareUrl(null)}><X size={20} /></button>
+            <h2 id="st-share-title">Đã lưu “{displayName}”</h2>
+            <p>Ai có link này đều xem được bể của bạn ở dạng 3D và chỉnh thành bản riêng của họ.</p>
+            <div className="st-share">
+              <input readOnly value={shareUrl} aria-label="Link chia sẻ" onFocus={(e) => e.target.select()} />
+              <button type="button" className="st-btn st-buy" autoFocus onClick={copyShare}><Copy size={16} /><span>Sao chép link</span></button>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 };
 
-interface ShapePanelProps {
-  shape: TankShape;
-  stand: StandStyle;
-  onShape: (s: TankShape) => void;
-  onStand: (s: StandStyle) => void;
+function Thumb({ src }: { src?: string }) {
+  return <span className="st-thumb">{src && <img src={src} alt="" draggable={false} />}</span>;
 }
 
-function ShapePanel({ shape, stand, onShape, onStand }: ShapePanelProps) {
-  const shapeCards: { id: TankShape; icon: React.ReactNode; meta: string }[] = [
-    { id: 'rectangle', icon: <Square size={22} />, meta: '90×45×45 cm · 180 L' },
-    { id: 'hexagon', icon: <Hexagon size={22} />, meta: '70×70×60 cm · 120 L' },
-    { id: 'bowl', icon: <Circle size={22} />, meta: '40×40×35 cm · 30 L' },
-  ];
-  return (
-    <div className="flex flex-col gap-3">
-      <span className="eyebrow">Kiểu dáng bể</span>
-      <div className="option-grid">
-        {shapeCards.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            role="radio"
-            aria-checked={shape === s.id}
-            onClick={() => onShape(s.id)}
-            className={`option-card ${shape === s.id ? 'is-active' : ''}`}
-          >
-            <span className="option-card-icon">{s.icon}</span>
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'left' }}>
-              <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, color: '#fff' }}>
-                {SHAPE_LABEL[s.id]}
-              </span>
-              <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{s.meta}</span>
-              <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 700 }}>
-                {PRICES.shapes[s.id].toLocaleString('vi-VN')}₫
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <span className="eyebrow" style={{ marginTop: 12 }}>Kệ đỡ</span>
-      <div className="option-list">
-        {(['wood', 'metal', 'none'] as StandStyle[]).map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="radio"
-            aria-checked={stand === s}
-            onClick={() => onStand(s)}
-            className={`option-row ${stand === s ? 'is-active' : ''}`}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              {s === 'wood' && <TreePine size={16} color="var(--color-accent-gold)" />}
-              {s === 'metal' && <Layers size={16} color="var(--color-text-secondary)" />}
-              {s === 'none' && <Circle size={16} color="var(--color-text-muted)" />}
-              <span style={{ color: '#fff', fontWeight: 600 }}>{STAND_LABEL[s]}</span>
-            </span>
-            <span style={{ color: 'var(--color-primary)', fontSize: 13 }}>
-              {s === 'none' ? 'Miễn phí' : `+${PRICES.stands[s].toLocaleString('vi-VN')}₫`}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-interface BackgroundPanelProps {
-  theme: BackgroundTheme;
-  onTheme: (t: BackgroundTheme) => void;
-}
-function BackgroundPanel({ theme, onTheme }: BackgroundPanelProps) {
-  const themes: { id: BackgroundTheme; gradient: string; desc: string }[] = [
-    {
-      id: 'deep-blue',
-      gradient: 'linear-gradient(135deg, #1d5444 0%, #143d31 50%, #061a14 100%)',
-      desc: 'Ánh sáng xanh huyền bí đáy biển sâu.',
-    },
-    {
-      id: 'amazon-forest',
-      gradient: 'linear-gradient(135deg, #22c55e 0%, #1d5444 50%, #021410 100%)',
-      desc: 'Nền lũa cổ, thực vật xanh rêu Amazon.',
-    },
-    {
-      id: 'ancient-ruins',
-      gradient: 'linear-gradient(135deg, #fbbf24 0%, #3a2615 50%, #0e0805 100%)',
-      desc: 'Cột cổ, đền rêu chìm trong nước.',
-    },
-  ];
-  return (
-    <div className="flex flex-col gap-3">
-      <span className="eyebrow">Phông nền / Hệ sinh thái</span>
-      <div className="flex flex-col gap-2">
-        {themes.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="radio"
-            aria-checked={theme === t.id}
-            onClick={() => onTheme(t.id)}
-            className={`bg-card ${theme === t.id ? 'is-active' : ''}`}
-          >
-            <span className="bg-swatch" style={{ background: t.gradient }} />
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'left', flex: 1 }}>
-              <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, color: '#fff' }}>
-                {BG_LABEL[t.id]}
-              </span>
-              <span style={{ fontSize: 11, color: 'var(--color-text-muted)', lineHeight: 1.4 }}>
-                {t.desc}
-              </span>
-            </span>
-            <span style={{ color: 'var(--color-primary)', fontSize: 13, fontWeight: 700 }}>
-              +{PRICES.backgrounds[t.id].toLocaleString('vi-VN')}₫
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-interface ItemsPanelProps {
-  items: SceneItem[];
-  onAdd: (item: SceneItem) => void;
-  onRemove: (id: string) => void;
-}
-function ItemsPanel({ items, onAdd, onRemove }: ItemsPanelProps) {
-  const [tab, setTab] = useState<'fish' | 'decor'>('fish');
-  const fishCatalog = CATALOG.filter((c) => c.type === 'fish');
-  const decorCatalog = CATALOG.filter((c) => c.type === 'decor');
-  const totalItemsPrice = items.reduce((acc, it) => acc + it.price, 0);
-
-  return (
-    <div className="flex flex-col gap-3">
-      <Segmented<'fish' | 'decor'>
-        value={tab}
-        options={[
-          { value: 'fish' as const, label: 'Cá cảnh', icon: <FishIcon size={14} /> },
-          { value: 'decor' as const, label: 'Trang trí', icon: <Layers size={14} /> },
-        ]}
-        onChange={setTab}
-        ariaLabel="Danh mục vật phẩm"
-      />
-
-      <div className="catalog-grid">
-        {(tab === 'fish' ? fishCatalog : decorCatalog).map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            className="catalog-card"
-            onClick={() => onAdd(c)}
-            aria-label={`Thêm ${c.name} vào bể`}
-          >
-            <span
-              aria-hidden
-              className="catalog-thumb"
-              style={{
-                background: c.color
-                  ? `radial-gradient(circle at 30% 30%, ${c.color}, ${c.color}55 60%, transparent 90%)`
-                  : 'linear-gradient(135deg, var(--color-emerald), var(--color-primary))',
-              }}
-            >
-              {c.type === 'fish' ? (
-                <FishIcon size={22} color="#fff" />
-              ) : (
-                <Mountain size={22} color="#fff" />
-              )}
-              <span className="catalog-add">+</span>
-            </span>
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
-              <span style={{ color: '#fff', fontSize: 12, fontWeight: 700, lineHeight: 1.3 }}>{c.name}</span>
-              <span style={{ color: 'var(--color-primary)', fontSize: 11, fontWeight: 700 }}>
-                {c.price.toLocaleString('vi-VN')}₫
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {items.length > 0 && (
-        <div className="items-added">
-          <span className="eyebrow" style={{ marginBottom: 8 }}>Đã thêm ({items.length}/12)</span>
-          <div className="items-pills">
-            {items.map((it) => (
-              <span key={it.id} className="item-pill">
-                <span>{it.name}</span>
-                <button
-                  type="button"
-                  aria-label={`Bỏ ${it.name}`}
-                  onClick={() => onRemove(it.id)}
-                  className="item-pill-x"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="items-subtotal">
-            <span style={{ color: 'var(--color-text-muted)' }}>Tạm tính vật phẩm</span>
-            <strong style={{ color: 'var(--color-primary)' }}>
-              {totalItemsPrice.toLocaleString('vi-VN')}₫
-            </strong>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-interface LightingPanelProps {
-  preset: LightingPreset;
-  intensity: number;
-  onPreset: (p: LightingPreset) => void;
-  onIntensity: (i: number) => void;
-}
-function LightingPanel({ preset, intensity, onPreset, onIntensity }: LightingPanelProps) {
-  const presets: { id: LightingPreset; label: string; tone: string; desc: string }[] = [
-    { id: 'warm', label: 'Ấm áp', tone: '#fbbf24', desc: 'Ánh sáng vàng tự nhiên' },
-    { id: 'cool', label: 'Mát lạnh', tone: '#9bd9ff', desc: 'Xanh trong, biển cả' },
-    { id: 'cinematic', label: 'Điện ảnh', tone: '#5eead4', desc: 'Tương phản cao, viền sáng' },
-  ];
-  return (
-    <div className="flex flex-col gap-3">
-      <span className="eyebrow">Ánh sáng</span>
-      <div className="flex flex-col gap-2">
-        {presets.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            role="radio"
-            aria-checked={preset === p.id}
-            onClick={() => onPreset(p.id)}
-            className={`lighting-card ${preset === p.id ? 'is-active' : ''}`}
-            style={{ ['--tone' as string]: p.tone } as React.CSSProperties}
-          >
-            <span
-              className="lighting-orb"
-              aria-hidden
-              style={{ background: `radial-gradient(circle, ${p.tone} 0%, transparent 70%)` }}
-            />
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'left', flex: 1 }}>
-              <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, color: '#fff' }}>{p.label}</span>
-              <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{p.desc}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="slider-row">
-        <div className="flex justify-between">
-          <span className="eyebrow">Cường độ</span>
-          <span style={{ color: 'var(--color-primary)', fontSize: 12, fontWeight: 700 }}>
-            {intensity.toFixed(2)}×
-          </span>
-        </div>
-        <input
-          type="range"
-          min={0.5}
-          max={2.0}
-          step={0.05}
-          value={intensity}
-          onChange={(e) => onIntensity(parseFloat(e.target.value))}
-          aria-label="Cường độ ánh sáng"
-        />
-        <div className="slider-scale" aria-hidden>
-          <span>0.5×</span><span>1.0×</span><span>1.5×</span><span>2.0×</span>
-        </div>
-      </div>
-
-      <div
-        className="hint"
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          gap: 8,
-          fontSize: 12,
-          color: 'var(--color-text-muted)',
-          lineHeight: 1.5,
-        }}
-      >
-        <Info size={14} color="var(--color-primary)" style={{ flexShrink: 0, marginTop: 2 }} />
-        <span>
-          Mở bảng <strong style={{ color: 'var(--color-primary)' }}>Dev 3D</strong> ở góc trên-phải (chỉ desktop) để tinh chỉnh truyền sáng, khúc xạ, độ gợn nước và tốc độ tự xoay.
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function PriceBreakdown({
-  shape,
-  stand,
-  background,
-  items,
-  total,
-}: {
-  shape: TankShape;
-  stand: StandStyle;
-  background: BackgroundTheme;
-  items: SceneItem[];
-  total: number;
+function Choice({ on, onClick, media, title, note, price }: {
+  on: boolean; onClick: () => void; media?: React.ReactNode; title: string; note: string; price?: string;
 }) {
-  const itemsTotal = items.reduce((acc, it) => acc + it.price, 0);
-  const base = PRICES.shapes[shape] + PRICES.stands[stand] + PRICES.backgrounds[background];
   return (
-    <div className="price-card">
-      <div className="price-row">
-        <span>Bể + kệ + phông nền</span>
-        <span>{base.toLocaleString('vi-VN')}₫</span>
+    <button type="button" role="radio" aria-checked={on} className="st-choice" onClick={onClick}>
+      {media}
+      <span><b>{title}</b><small>{note}</small>{price && <span className="st-price">{price}</span>}</span>
+    </button>
+  );
+}
+
+/** Bấm để thêm; dùng chuột kéo ra khỏi thẻ để tự chọn chỗ đặt trong bể. */
+function DecorCard({ kind, thumb, price, onAdd, onDragStart }: {
+  kind: DecorKind; thumb?: string; price: string; onAdd: () => void; onDragStart: () => void;
+}) {
+  const dragged = useRef(false);
+  const onPointerDown = (e: React.PointerEvent) => {
+    dragged.current = false;
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    const { clientX, clientY } = e;
+    const move = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - clientX, ev.clientY - clientY) < 8) return;
+      dragged.current = true;
+      done();
+      onDragStart();
+    };
+    const done = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', done);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', done);
+  };
+  return (
+    <button type="button" className="st-choice st-drag" onPointerDown={onPointerDown} onClick={() => { if (!dragged.current) onAdd(); }}
+      aria-label={`Thêm ${DECOR[kind].label} vào bể`}>
+      <Thumb src={thumb} />
+      <span><b>{DECOR[kind].label}</b><small>{DECOR[kind].note}</small><span className="st-price">{price}</span></span>
+      <Plus size={18} className="st-plus" />
+    </button>
+  );
+}
+
+type Bio = { state: 'idle' | 'checking' | 'done' | 'offline'; result: CompatibilityResult | null };
+
+function BioChip({ bio, hasFish, onClick }: { bio: Bio; hasFish: boolean; onClick: () => void }) {
+  const r = bio.result;
+  const [tone, text] = !hasFish ? ['', 'Chưa có cá']
+    : bio.state === 'offline' ? ['', 'Chưa kiểm tra được cá']
+      : !r ? ['', 'Đang kiểm tra cá']
+        : r.isCompatible && r.warnings.length === 0 ? ['is-ok', 'Cá hợp với bể']
+          : ['is-warn', `${r.warnings.length} lưu ý về cá`];
+  return (
+    <button type="button" className={`st-bio-chip ${tone}`} onClick={onClick}>
+      {tone === 'is-ok' ? <CheckCircle2 size={16} /> : tone === 'is-warn' ? <AlertTriangle size={16} /> : <FishIcon size={16} />}{text}
+    </button>
+  );
+}
+
+function BioReport({ bio, hasFish }: { bio: Bio; hasFish: boolean }) {
+  if (!hasFish) return null;
+  if (bio.state === 'offline') return <p className="st-note">Chưa kết nối được máy chủ để kiểm tra các loài có hợp nhau không. Bạn vẫn thiết kế tiếp được.</p>;
+  const r = bio.result;
+  if (!r) return <p className="st-note">Đang kiểm tra các loài với bể này.</p>;
+  const load = r.maxBioLoadCapacity > 0 ? r.totalBioLoad / r.maxBioLoadCapacity : 0;
+  const good = r.isCompatible && r.warnings.length === 0;
+  return (
+    <div className={`st-bio ${good ? 'is-ok' : 'is-warn'}`} role="status">
+      <b>{good ? 'Các loài này sống hợp với nhau và với bể' : 'Nên chỉnh lại trước khi mua'}</b>
+      {r.warnings.length > 0 && <ul>{r.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+      <div className="st-load">
+        <span>Mật độ cá</span>
+        <i><u style={{ width: `${Math.min(100, load * 100)}%` }} /></i>
+        <span>{Math.round(load * 100)}%</span>
       </div>
-      <div className="price-row">
-        <span>Sinh vật & decor ({items.length})</span>
-        <span>{itemsTotal.toLocaleString('vi-VN')}₫</span>
-      </div>
-      <div className="price-row total">
-        <span>Tổng</span>
-        <span>{total.toLocaleString('vi-VN')}₫</span>
-      </div>
+      {r.isCompatible && <small>Giữ nước ở pH {r.recommendedPhRange}, {r.recommendedTempRange}.</small>}
     </div>
   );
 }

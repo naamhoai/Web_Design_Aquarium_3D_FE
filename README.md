@@ -1,32 +1,46 @@
-# React + TypeScript + Vite
+# Web_Design_Aquarium_3D_FE
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Giao diện web AquaRealm: cửa hàng bể cá thủy sinh và Studio 3D để khách tự thiết kế bể.
+Dùng React 19, TypeScript, Vite và React Three Fiber. Backend nằm ở repo `Web_Design_Aquarium_3D_BE`.
 
-Currently, two official plugins are available:
+## Chạy trên máy dev
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. `npm install`
+2. Sao chép `.env.example` thành `.env` và điền các biến bên dưới.
+3. `npm run dev`, rồi mở http://localhost:5173
 
-## React Compiler
+Muốn chạy cả backend lẫn frontend bằng một lệnh, clone hai repo nằm cạnh nhau rồi chạy `start_dev.ps1` trong repo backend.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Biến | Ý nghĩa |
+|---|---|
+| `VITE_API_BASE_URL` | Địa chỉ API Gateway, mặc định `http://localhost:8080/api/v1` |
+| `VITE_VIETQR_BANK_ID` | Mã ngân hàng theo chuẩn VietQR (MB, VCB, TCB...) |
+| `VITE_VIETQR_ACCOUNT_NO` | Số tài khoản nhận chuyển khoản |
+| `VITE_VIETQR_ACCOUNT_NAME` | Tên chủ tài khoản |
 
-## Expanding the Oxlint configuration
+## Lệnh
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+| Lệnh | Tác dụng |
+|---|---|
+| `npm run dev` | Chạy máy chủ phát triển |
+| `npm run build` | Kiểm tra kiểu và build vào `dist/` |
+| `npm run lint` | Kiểm tra mã bằng Oxlint |
+| `npm run preview` | Xem thử bản build |
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
+## Cấu trúc
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+| Thư mục | Nội dung |
+|---|---|
+| `src/components/` | Các màn hình: trang chủ, danh mục, giỏ hàng, đặt hàng, đăng nhập, Studio |
+| `src/studio/` | Studio 3D: dữ liệu bản thiết kế, mô hình dựng bằng code, cảnh 3D, giao diện |
+| `src/services/api.ts` | Gọi API qua gateway |
+| `src/three/` | Thành phần 3D của phiên bản Studio trước và xem sản phẩm |
+| `public/videos/` | Video màn hình chào (`intro.mp4`), bể nano và bể bóc tách trên trang chủ |
+
+## Studio 3D
+
+Khách đi qua 5 bước: chọn mẫu, chọn bể, sắp đá, lũa và cây, thả cá, rồi xem trong phòng.
+Đồ trang trí kéo thả được trong bể; bản nháp tự lưu trên trình duyệt.
+
+Phím tắt khi đang chọn một món: phím mũi tên để dời, `R` để xoay, `+` và `-` để đổi cỡ, `Delete` để bỏ.
+`Ctrl+Z` và `Ctrl+Y` để hoàn tác, làm lại.

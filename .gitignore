@@ -9,8 +9,12 @@ lerna-debug.log*
 
 node_modules
 dist
-dist-ssr
+# Environment and local configs
+.env
+.env.*
+!.env.example
 *.local
+.claude/
 
 # Editor directories and files
 .vscode/*
