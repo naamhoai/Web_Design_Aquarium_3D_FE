@@ -1,4 +1,4 @@
-import type { OrderResponseData } from './services/api';
+import type { Claim, ClaimType, OrderItemResponse, OrderResponseData } from './services/api';
 
 /** Nhãn tiếng Việt cho trạng thái đơn cha và đơn con do backend trả về. */
 const STATUS_LABELS: Record<string, string> = {
@@ -40,6 +40,28 @@ export function paymentLabel(order: OrderResponseData): string {
     Number(order.refundedAmount) > 0 && `đã hoàn ${vnd(order.refundedAmount!)}`,
     Number(order.refundDue) > 0 && `đang chờ hoàn ${vnd(order.refundDue!)}`].filter(Boolean).join(', ');
 }
+
+export const CLAIM_TYPES: Record<ClaimType, string> = {
+  DOA_LIVE_FISH: 'Cá chết khi mở bọc (trong 2 giờ sau khi giao)',
+  PLANT_MELTED: 'Cây bị rữa (trong 7 ngày)',
+  EQUIPMENT_DEFECT: 'Hàng lỗi, hỏng (trong 30 ngày)',
+  GLASS_LEAK_5YR: 'Bể rò rỉ (trong 5 năm)',
+};
+
+/** Cùng điều kiện với WarrantyClaimService.create; server vẫn là nơi quyết định cuối cùng. */
+export const claimTypesFor = (item: OrderItemResponse): ClaimType[] =>
+  item.isLivestock ? ['DOA_LIVE_FISH']
+    : item.isFragileGlass ? ['EQUIPMENT_DEFECT', 'GLASS_LEAK_5YR'] : ['EQUIPMENT_DEFECT', 'PLANT_MELTED'];
+
+export const isDelivered = (subOrderStatus: string) => ['DELIVERED', 'COMPLETED', 'DISPUTED'].includes(subOrderStatus);
+
+export const claimStatusLabel = (claim: Claim) => ({
+  PENDING: 'đang chờ shop xử lý',
+  APPROVED: `được duyệt, chờ sàn hoàn ${vnd(claim.amount)}`,
+  REFUNDED: `đã hoàn ${vnd(claim.amount)}`,
+  REPLACED: 'shop sẽ gửi hàng thay thế',
+  REJECTED: 'bị từ chối',
+})[claim.status];
 
 export const paymentDeadline = (order: OrderResponseData) => order.paymentDueAt
   ? `Chuyển khoản trước ${new Date(order.paymentDueAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}, quá hạn đơn sẽ tự hủy.`

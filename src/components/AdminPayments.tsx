@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { api, type ApiResult, type OrderResponseData } from '../services/api';
 import { formatShippingAddress, statusLabel, vnd } from '../orders';
 import { Button } from './Button';
+import { ClaimInbox } from './ClaimInbox';
 import { toast } from './Toast';
 
 const card: React.CSSProperties = { background: 'rgba(15, 23, 42, 0.6)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '14px', padding: '16px', marginBottom: '14px' };
@@ -170,6 +171,8 @@ export const AdminPayments: React.FC = () => {
           )}
         </>
       )}
+
+      <div style={{ marginTop: '32px' }}><ClaimInbox admin /></div>
     </div>
   );
 };

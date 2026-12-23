@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Loader2, Package, QrCode } from 'lucide-react';
-import { api, type OrderResponseData } from '../services/api';
-import { canCancel, formatShippingAddress, orderStatusLabel, paymentDeadline, paymentLabel, statusColor, statusLabel, vnd } from '../orders';
+import { api, type Claim, type OrderResponseData } from '../services/api';
+import { canCancel, claimStatusLabel, formatShippingAddress, isDelivered, orderStatusLabel, paymentDeadline, paymentLabel, statusColor, statusLabel, vnd } from '../orders';
+import { ClaimForm } from './ClaimForm';
 import { Modal } from './Modal';
 import { toast } from './Toast';
 
@@ -20,9 +21,12 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({ onClose, onShowPay
   const [error, setError] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [claims, setClaims] = useState<Claim[]>([]);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await api.getMyOrders();
+    const [res, claimRes] = await Promise.all([api.getMyOrders(), api.getMyClaims()]);
+    if (claimRes.success && claimRes.data) setClaims(claimRes.data);
     if (res.success && res.data) {
       setOrders(res.data);
       setError(null);
@@ -87,12 +91,29 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({ onClose, onShowPay
                       <span>{sub.storeName ?? 'Nhà cung cấp'}</span>
                       <span style={{ color: statusColor(sub.status), whiteSpace: 'nowrap' }}>{statusLabel(sub.status)}</span>
                     </div>
-                    {sub.items.map((item) => (
-                      <div key={item.id} style={row}>
-                        <span>{item.productName} ({item.variantName}) x{item.quantity}</span>
-                        <span>{vnd(item.subtotal)}</span>
-                      </div>
-                    ))}
+                    {sub.items.map((item) => {
+                      const itemClaims = claims.filter((c) => c.orderItemId === item.id);
+                      const claimable = isDelivered(sub.status) && itemClaims.reduce((sum, c) => sum + c.quantity, 0) < item.quantity;
+                      return (
+                        <div key={item.id}>
+                          <div style={row}>
+                            <span>{item.productName} ({item.variantName}) x{item.quantity}</span>
+                            <span>{vnd(item.subtotal)}</span>
+                          </div>
+                          {itemClaims.map((c) => (
+                            <p key={c.id} style={{ fontSize: '12px', color: '#fbbf24' }}>
+                              Khiếu nại {c.quantity} món {claimStatusLabel(c)}.{c.resolutionNotes && ` Shop trả lời: ${c.resolutionNotes}`}
+                            </p>
+                          ))}
+                          {claimable && claimingId !== item.id && (
+                            <button type="button" onClick={() => setClaimingId(item.id)} style={{ ...smallButton, padding: '5px 10px', margin: '4px 0' }}>Khiếu nại</button>
+                          )}
+                          {claimingId === item.id && (
+                            <ClaimForm item={item} onCancel={() => setClaimingId(null)} onDone={() => { setClaimingId(null); load(); }} />
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 ))}
 

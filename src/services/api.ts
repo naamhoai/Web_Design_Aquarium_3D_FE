@@ -238,6 +238,29 @@ export interface OrderResponseData {
   bankTransactionCode?: string | null;
 }
 
+export type ClaimType = 'DOA_LIVE_FISH' | 'GLASS_LEAK_5YR' | 'EQUIPMENT_DEFECT' | 'PLANT_MELTED';
+
+export interface Claim {
+  id: string;
+  orderItemId: string;
+  orderNumber: string;
+  storeName: string;
+  productName: string;
+  variantName: string;
+  claimType: ClaimType;
+  quantity: number;
+  amount: number;
+  reason: string;
+  proofUrl: string;
+  /** APPROVED: đã đồng ý hoàn tiền nhưng sàn chưa chuyển trả. */
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REFUNDED' | 'REPLACED';
+  resolutionNotes?: string;
+  createdAt: string;
+  /** Chỉ có khi shop hoặc admin xem. */
+  shippingAddress?: string;
+  paymentMethod?: string;
+}
+
 /** Đơn con nhìn từ phía shop: thêm địa chỉ giao, cách thanh toán và tiền shop nhận. */
 export interface SupplierOrder extends SubOrderResponse {
   orderNumber: string;
@@ -638,6 +661,27 @@ export const api = {
 
   updateSupplierOrderStatus(subOrderId: string, status: string): Promise<ApiResult<SupplierOrder>> {
     return request<SupplierOrder>(`/sub-orders/${encodeURIComponent(subOrderId)}/status`, { method: 'PATCH', body: json({ status }) }, { requireAuth: true });
+  },
+
+  createClaim(payload: { orderItemId: string; claimType: ClaimType; quantity: number; reason: string; proofUrl: string }): Promise<ApiResult<Claim>> {
+    return request<Claim>('/orders/claims', { method: 'POST', body: json(payload) }, { requireAuth: true });
+  },
+
+  getMyClaims(): Promise<ApiResult<Claim[]>> {
+    return request<Claim[]>('/orders/claims/me', {}, { requireAuth: true });
+  },
+
+  /** Shop: khiếu nại về hàng của mình. Admin: mọi khiếu nại chưa xong. */
+  getReceivedClaims(): Promise<ApiResult<Claim[]>> {
+    return request<Claim[]>('/orders/claims', {}, { requireAuth: true });
+  },
+
+  resolveClaim(id: string, status: 'APPROVED' | 'REPLACED' | 'REJECTED', notes: string): Promise<ApiResult<Claim>> {
+    return request<Claim>(`/orders/claims/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: json({ status, notes }) }, { requireAuth: true });
+  },
+
+  confirmClaimRefund(id: string): Promise<ApiResult<Claim>> {
+    return request<Claim>(`/orders/claims/${encodeURIComponent(id)}/refund`, { method: 'POST' }, { requireAuth: true });
   },
 
   getSupplierProducts(): Promise<ApiResult<SupplierProduct[]>> {

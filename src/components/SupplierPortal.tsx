@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
+import { ClaimInbox } from './ClaimInbox';
 import { Segmented } from './Segmented';
 import { SupplierInventory } from './SupplierInventory';
 import { SupplierOrders } from './SupplierOrders';
 import { SupplierProducts } from './SupplierProducts';
 
-type Tab = 'orders' | 'products' | 'inventory';
+type Tab = 'orders' | 'products' | 'inventory' | 'claims';
 
 /** Trang dành cho tài khoản SUPPLIER. Server tự xác định shop từ JWT, client không gửi mã shop. */
 export const SupplierPortal: React.FC = () => {
@@ -21,12 +22,14 @@ export const SupplierPortal: React.FC = () => {
             { value: 'orders', label: 'Đơn hàng' },
             { value: 'products', label: 'Sản phẩm' },
             { value: 'inventory', label: 'Tồn kho' },
+            { value: 'claims', label: 'Khiếu nại' },
           ]}
         />
       </div>
       {tab === 'orders' && <SupplierOrders />}
       {tab === 'products' && <SupplierProducts />}
       {tab === 'inventory' && <SupplierInventory />}
+      {tab === 'claims' && <ClaimInbox />}
     </div>
   );
 };
