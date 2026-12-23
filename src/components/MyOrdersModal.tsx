@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Loader2, Package, QrCode } from 'lucide-react';
-import { api, type Claim, type OrderResponseData } from '../services/api';
+import { api, type Claim, type MyReview, type OrderResponseData } from '../services/api';
 import { canCancel, claimStatusLabel, formatShippingAddress, isDelivered, orderStatusLabel, paymentDeadline, paymentLabel, statusColor, statusLabel, vnd } from '../orders';
 import { ClaimForm } from './ClaimForm';
 import { Modal } from './Modal';
+import { ReviewForm } from './ReviewForm';
 import { toast } from './Toast';
 
 interface MyOrdersModalProps {
@@ -22,10 +23,13 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({ onClose, onShowPay
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [claims, setClaims] = useState<Claim[]>([]);
-  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [reviews, setReviews] = useState<MyReview[]>([]);
+  /** Biểu mẫu đang mở: "claim:<dòng hàng>", "review:<dòng hàng>" hoặc "shop:<đơn con>". */
+  const [openForm, setOpenForm] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [res, claimRes] = await Promise.all([api.getMyOrders(), api.getMyClaims()]);
+    const [res, claimRes, reviewRes] = await Promise.all([api.getMyOrders(), api.getMyClaims(), api.getMyReviews()]);
+    if (reviewRes.success && reviewRes.data) setReviews(reviewRes.data);
     if (claimRes.success && claimRes.data) setClaims(claimRes.data);
     if (res.success && res.data) {
       setOrders(res.data);
@@ -50,6 +54,11 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({ onClose, onShowPay
     // Tải lại cả khi lỗi: thường là do shop vừa đóng gói, trạng thái trên màn hình đã cũ
     await load();
   };
+
+  const formDone = () => { setOpenForm(null); load(); };
+  const openButton = (form: string, label: string) => (
+    <button type="button" onClick={() => setOpenForm(form)} style={{ ...smallButton, padding: '5px 10px' }}>{label}</button>
+  );
 
   return (
     <Modal title={<><Package size={20} color="#38bdf8" /> Đơn hàng của tôi</>} onClose={onClose}>
@@ -93,6 +102,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({ onClose, onShowPay
                     </div>
                     {sub.items.map((item) => {
                       const itemClaims = claims.filter((c) => c.orderItemId === item.id);
+                      const review = reviews.find((r) => r.targetId === item.id);
                       const claimable = isDelivered(sub.status) && itemClaims.reduce((sum, c) => sum + c.quantity, 0) < item.quantity;
                       return (
                         <div key={item.id}>
@@ -105,15 +115,25 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({ onClose, onShowPay
                               Khiếu nại {c.quantity} món {claimStatusLabel(c)}.{c.resolutionNotes && ` Shop trả lời: ${c.resolutionNotes}`}
                             </p>
                           ))}
-                          {claimable && claimingId !== item.id && (
-                            <button type="button" onClick={() => setClaimingId(item.id)} style={{ ...smallButton, padding: '5px 10px', margin: '4px 0' }}>Khiếu nại</button>
+                          {isDelivered(sub.status) && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '4px 0' }}>
+                              {openButton(`review:${item.id}`, review ? `Sửa đánh giá (${review.rating}★)` : 'Đánh giá')}
+                              {claimable && openButton(`claim:${item.id}`, 'Khiếu nại')}
+                            </div>
                           )}
-                          {claimingId === item.id && (
-                            <ClaimForm item={item} onCancel={() => setClaimingId(null)} onDone={() => { setClaimingId(null); load(); }} />
+                          {openForm === `review:${item.id}` && (
+                            <ReviewForm kind="product" id={item.id} name={item.productName} current={review} onCancel={() => setOpenForm(null)} onDone={formDone} />
+                          )}
+                          {openForm === `claim:${item.id}` && (
+                            <ClaimForm item={item} onCancel={() => setOpenForm(null)} onDone={formDone} />
                           )}
                         </div>
                       );
                     })}
+                    {isDelivered(sub.status) && openButton(`shop:${sub.id}`, reviews.some((r) => r.targetId === sub.supplierId) ? 'Sửa đánh giá shop' : 'Đánh giá shop')}
+                    {openForm === `shop:${sub.id}` && (
+                      <ReviewForm kind="shop" id={sub.id} name={sub.storeName ?? 'shop'} current={reviews.find((r) => r.targetId === sub.supplierId)} onCancel={() => setOpenForm(null)} onDone={formDone} />
+                    )}
                   </div>
                 ))}
 

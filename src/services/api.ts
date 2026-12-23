@@ -34,6 +34,8 @@ export interface BackendProduct {
   id: string;
   supplierId: string;
   storeName?: string;
+  storeRating?: number;
+  storeReviewCount?: number;
   categoryId: number;
   name: string;
   slug: string;
@@ -47,6 +49,7 @@ export interface BackendProduct {
   status: string;
   totalSales?: number;
   rating?: number;
+  reviewCount?: number;
   thumbnailUrl?: string;
   /** SKU dùng để đặt hàng — giá thật do server tính lại khi checkout. */
   defaultVariantId?: string;
@@ -236,6 +239,20 @@ export interface OrderResponseData {
   refundDue?: number | null;
   /** Chỉ có trong danh sách đã xác nhận của admin. */
   bankTransactionCode?: string | null;
+}
+
+export interface Review {
+  rating: number;
+  comment?: string | null;
+  author: string;
+  createdAt: string;
+}
+
+/** targetId là id dòng hàng (đánh giá sản phẩm) hoặc id shop (đánh giá shop). */
+export interface MyReview {
+  targetId: string;
+  rating: number;
+  comment?: string | null;
 }
 
 export type ClaimType = 'DOA_LIVE_FISH' | 'GLASS_LEAK_5YR' | 'EQUIPMENT_DEFECT' | 'PLANT_MELTED';
@@ -661,6 +678,19 @@ export const api = {
 
   updateSupplierOrderStatus(subOrderId: string, status: string): Promise<ApiResult<SupplierOrder>> {
     return request<SupplierOrder>(`/sub-orders/${encodeURIComponent(subOrderId)}/status`, { method: 'PATCH', body: json({ status }) }, { requireAuth: true });
+  },
+
+  getReviews(kind: 'product' | 'shop', id: string): Promise<ApiResult<Review[]>> {
+    return request<Review[]>(`/${kind === 'shop' ? 'suppliers' : 'products'}/${encodeURIComponent(id)}/reviews`);
+  },
+
+  getMyReviews(): Promise<ApiResult<MyReview[]>> {
+    return request<MyReview[]>('/orders/reviews/me', {}, { requireAuth: true });
+  },
+
+  /** id là dòng hàng khi đánh giá sản phẩm, là đơn con khi đánh giá shop. Gửi lại là sửa bài cũ. */
+  saveReview(kind: 'product' | 'shop', id: string, payload: { rating: number; comment: string }): Promise<ApiResult<void>> {
+    return request<void>(`/orders/${kind === 'shop' ? 'shops' : 'items'}/${encodeURIComponent(id)}/review`, { method: 'PUT', body: json(payload) }, { requireAuth: true });
   },
 
   createClaim(payload: { orderItemId: string; claimType: ClaimType; quantity: number; reason: string; proofUrl: string }): Promise<ApiResult<Claim>> {

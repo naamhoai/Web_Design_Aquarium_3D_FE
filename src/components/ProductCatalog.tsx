@@ -1,6 +1,8 @@
 import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { Button } from './Button';
-import { ShoppingCart, Star, Tag, Fish, Layers, Leaf, Wrench, Box, Sparkles, Database } from 'lucide-react';
+import { ReviewsModal } from './ReviewsModal';
+import { Stars } from './Stars';
+import { ShoppingCart, Tag, Fish, Layers, Leaf, Wrench, Box, Sparkles, Database } from 'lucide-react';
 import { api, type BackendCategory, type BackendProduct } from '../services/api';
 
 const Product3DModal = lazy(() => import('./Product3DModal').then((m) => ({ default: m.Product3DModal })));
@@ -13,7 +15,6 @@ export interface Product {
   image: string;
   category: string;
   rating: number;
-  /** Chỉ có với dữ liệu mẫu; sản phẩm thật chưa có hệ thống đánh giá nên không hiển thị số giả. */
   reviewCount?: number;
   description: string;
   badge?: string;
@@ -24,7 +25,7 @@ export interface Product {
   variants?: { sku: string; name: string; price: number; originalPrice?: number; inStock: boolean }[];
   /** Loại đang chọn đã hết hàng. */
   soldOut?: boolean;
-  shop?: { id: string; name: string };
+  shop?: { id: string; name: string; rating: number; reviewCount: number };
 }
 
 interface ProductCatalogProps {
@@ -173,7 +174,8 @@ function toProduct(bp: BackendProduct, rawCat: string): Product {
     originalPrice: realOriginalPrice(price, bp.originalPrice),
     image: bp.thumbnailUrl || fallbackMatch?.image || 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=600&auto=format&fit=crop&q=80',
     category: catName,
-    rating: Number(bp.rating) || 5.0,
+    rating: Number(bp.rating),
+    reviewCount: bp.reviewCount ?? 0,
     sku: bp.defaultVariantSku,
     variants: bp.variants?.map((v) => ({
       sku: v.sku,
@@ -185,7 +187,7 @@ function toProduct(bp: BackendProduct, rawCat: string): Product {
     description: bp.shortDescription || fallbackMatch?.description || 'Sản phẩm thủy sinh cao cấp chuẩn Studio.',
     badge: bp.isCombo ? 'Combo 3D' : bp.isLivestock ? 'Cá Cảnh Live' : bp.is3dCustomizable ? '3D Config' : undefined,
     badgeColor: bp.isCombo ? '#06b6d4' : bp.isLivestock ? '#38bdf8' : '#10b981',
-    shop: bp.storeName ? { id: bp.supplierId, name: bp.storeName } : undefined,
+    shop: bp.storeName ? { id: bp.supplierId, name: bp.storeName, rating: Number(bp.storeRating), reviewCount: bp.storeReviewCount ?? 0 } : undefined,
   };
 }
 
@@ -193,6 +195,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
   const [activeCategory, setActiveCategory] = useState('all');
   const [addedId, setAddedId] = useState<string | null>(null);
   const [selected3DProduct, setSelected3DProduct] = useState<Product | null>(null);
+  const [reviewing, setReviewing] = useState<{ kind: 'product' | 'shop'; id: string; name: string } | null>(null);
   /** null = chưa có dữ liệu thật, đang hiện hàng mẫu. */
   const [live, setLive] = useState<{ products: Product[]; total: number } | null>(null);
   const [categories, setCategories] = useState<BackendCategory[] | null>(null);
@@ -415,6 +418,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '10px', marginBottom: '20px', fontSize: '13px', color: '#94a3b8' }}>
             <span role="status">{loading ? 'Đang tìm…' : live.total ? `${live.total} sản phẩm` : 'Không tìm thấy sản phẩm phù hợp.'}</span>
             {shop && <Button variant="secondary" size="sm" onClick={() => filterBy(() => setShop(undefined))}>Shop: {shop.name} ✕</Button>}
+            {shop && shop.reviewCount > 0 && <Button variant="secondary" size="sm" onClick={() => setReviewing({ kind: 'shop', ...shop })}>{shop.rating}★ ({shop.reviewCount} đánh giá)</Button>}
           </div>
         )}
 
@@ -604,19 +608,14 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                   )}
 
                   {/* Rating */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '4px' }}>
-                    <div style={{ display: 'flex', gap: '2px' }}>
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star
-                          key={i}
-                          size={11}
-                          fill={i < Math.floor(product.rating) ? '#f59e0b' : 'none'}
-                          color="#f59e0b"
-                        />
-                      ))}
-                    </div>
-                    {product.reviewCount !== undefined && (
-                      <span style={{ fontSize: '11px', color: '#64748b' }}>({product.reviewCount})</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '4px', fontSize: '12px', color: '#94a3b8' }}>
+                    {!product.reviewCount ? 'Chưa có đánh giá' : (
+                      <>
+                        <Stars value={product.rating} />
+                        {isLiveDb ? (
+                          <button type="button" onClick={() => setReviewing({ kind: 'product', id: product.id, name: product.name })} style={{ padding: 0, background: 'none', border: 'none', color: '#38bdf8', fontSize: '12px', cursor: 'pointer' }}>{product.reviewCount} đánh giá</button>
+                        ) : `(${product.reviewCount})`}
+                      </>
                     )}
                   </div>
 
@@ -690,6 +689,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
           </div>
         )}
       </div>
+
+      {reviewing && <ReviewsModal {...reviewing} onClose={() => setReviewing(null)} />}
 
       {/* Interactive 3D Product Modal */}
       {selected3DProduct && (
