@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useState, useEffect } from 'react';
-import { ShoppingCart, Star, Tag, Fish, Layers, Leaf, Wrench, ChevronRight, Box, Sparkles, Database } from 'lucide-react';
-import { api } from '../services/api';
+import { Button } from './Button';
+import { ShoppingCart, Star, Tag, Fish, Layers, Leaf, Wrench, Box, Sparkles, Database } from 'lucide-react';
+import { api, type BackendCategory, type BackendProduct } from '../services/api';
 
 const Product3DModal = lazy(() => import('./Product3DModal').then((m) => ({ default: m.Product3DModal })));
 
@@ -23,6 +24,7 @@ export interface Product {
   variants?: { sku: string; name: string; price: number; originalPrice?: number; inStock: boolean }[];
   /** Loại đang chọn đã hết hàng. */
   soldOut?: boolean;
+  shop?: { id: string; name: string };
 }
 
 interface ProductCatalogProps {
@@ -139,89 +141,119 @@ const CATEGORIES = [
   { id: 'Cây & Lũa', label: 'Lũa Bonsai & Nền', icon: <Leaf size={15} /> },
 ];
 
+const PAGE_SIZE = 12;
+
+const SORTS: Record<string, { label: string; sortBy: string; direction: string }> = {
+  newest: { label: 'Mới nhất', sortBy: 'createdAt', direction: 'desc' },
+  cheap: { label: 'Giá thấp đến cao', sortBy: 'price', direction: 'asc' },
+  expensive: { label: 'Giá cao đến thấp', sortBy: 'price', direction: 'desc' },
+  name: { label: 'Tên A-Z', sortBy: 'name', direction: 'asc' },
+};
+
 /** Chỉ giữ giá gạch khi DB thật sự có giá gốc cao hơn (không bịa khuyến mãi). */
 const realOriginalPrice = (price: number, original?: number | null) =>
   original != null && Number(original) > price ? Number(original) : undefined;
+
+function toProduct(bp: BackendProduct, rawCat: string): Product {
+  const fallbackMatch = PRODUCTS.find((p) =>
+    p.name.toLowerCase().includes(bp.name.substring(0, 8).toLowerCase()) ||
+    p.id === bp.sku.toLowerCase()
+  );
+
+  let catName = 'Bể Kính';
+  if (rawCat.includes('Cá')) catName = 'Cá Cảnh';
+  else if (rawCat.includes('Đèn') || rawCat.includes('Lọc') || rawCat.includes('Thiết Bị')) catName = 'Thiết Bị';
+  else if (rawCat.includes('Lũa') || rawCat.includes('Cây') || rawCat.includes('Phân')) catName = 'Cây & Lũa';
+
+  const price = Number(bp.price ?? bp.basePrice);
+  return {
+    id: bp.id,
+    name: bp.name,
+    price,
+    originalPrice: realOriginalPrice(price, bp.originalPrice),
+    image: bp.thumbnailUrl || fallbackMatch?.image || 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=600&auto=format&fit=crop&q=80',
+    category: catName,
+    rating: Number(bp.rating) || 5.0,
+    sku: bp.defaultVariantSku,
+    variants: bp.variants?.map((v) => ({
+      sku: v.sku,
+      name: v.name,
+      price: Number(v.price),
+      originalPrice: realOriginalPrice(Number(v.price), v.originalPrice),
+      inStock: v.inStock !== false,
+    })),
+    description: bp.shortDescription || fallbackMatch?.description || 'Sản phẩm thủy sinh cao cấp chuẩn Studio.',
+    badge: bp.isCombo ? 'Combo 3D' : bp.isLivestock ? 'Cá Cảnh Live' : bp.is3dCustomizable ? '3D Config' : undefined,
+    badgeColor: bp.isCombo ? '#06b6d4' : bp.isLivestock ? '#38bdf8' : '#10b981',
+    shop: bp.storeName ? { id: bp.supplierId, name: bp.storeName } : undefined,
+  };
+}
 
 export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) => {
   const [activeCategory, setActiveCategory] = useState('all');
   const [addedId, setAddedId] = useState<string | null>(null);
   const [selected3DProduct, setSelected3DProduct] = useState<Product | null>(null);
-  const [products, setProducts] = useState<Product[]>(PRODUCTS);
-  const [isLiveDb, setIsLiveDb] = useState(false);
+  /** null = chưa có dữ liệu thật, đang hiện hàng mẫu. */
+  const [live, setLive] = useState<{ products: Product[]; total: number } | null>(null);
+  const [categories, setCategories] = useState<BackendCategory[] | null>(null);
+  const [search, setSearch] = useState('');
+  const [keyword, setKeyword] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [shop, setShop] = useState<Product['shop']>();
+  const [page, setPage] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const isLiveDb = live !== null;
   /** Loại khách đang chọn: id sản phẩm -> SKU. */
   const [chosenSkus, setChosenSkus] = useState<Record<string, string>>({});
 
+  useEffect(() => { api.getCategories().then((list) => setCategories(list ?? [])); }, []);
+
+  // Chờ khách ngừng gõ rồi mới tìm
   useEffect(() => {
-    let isMounted = true;
-    async function loadData() {
-      try {
-        const [apiProducts, categories] = await Promise.all([
-          api.getProducts({ size: 30 }),
-          api.getCategories(),
-        ]);
+    const timer = setTimeout(() => { setKeyword(search.trim()); setPage(0); }, 350);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-        if (apiProducts && apiProducts.length > 0 && isMounted) {
-          const categoryMap = new Map<number, string>();
-          if (categories) {
-            categories.forEach((c) => categoryMap.set(c.id, c.name));
-          }
-          // Linh kiện của Studio 3D không bán lẻ trên trang cửa hàng
-          const studioCategoryIds = new Set((categories ?? []).filter((c) => c.slug === 'linh-kien-studio-3d').map((c) => c.id));
+  // Đổi bộ lọc thì xem lại từ trang đầu
+  const filterBy = (change: () => void) => { change(); setPage(0); };
 
-          const mapped: Product[] = apiProducts.filter((bp) => !studioCategoryIds.has(bp.categoryId)).map((bp) => {
-            const fallbackMatch = PRODUCTS.find((p) =>
-              p.name.toLowerCase().includes(bp.name.substring(0, 8).toLowerCase()) ||
-              p.id === bp.sku.toLowerCase()
-            );
-
-            let catName = 'Bể Kính';
-            const rawCat = categoryMap.get(bp.categoryId) || '';
-            if (rawCat.includes('Cá')) catName = 'Cá Cảnh';
-            else if (rawCat.includes('Đèn') || rawCat.includes('Lọc') || rawCat.includes('Thiết Bị')) catName = 'Thiết Bị';
-            else if (rawCat.includes('Lũa') || rawCat.includes('Cây') || rawCat.includes('Phân')) catName = 'Cây & Lũa';
-
-            const price = Number(bp.price ?? bp.basePrice);
-            return {
-              id: bp.id,
-              name: bp.name,
-              price,
-              originalPrice: realOriginalPrice(price, bp.originalPrice),
-              image: bp.thumbnailUrl || fallbackMatch?.image || 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=600&auto=format&fit=crop&q=80',
-              category: catName,
-              rating: Number(bp.rating) || 5.0,
-              sku: bp.defaultVariantSku,
-              variants: bp.variants?.map((v) => ({
-                sku: v.sku,
-                name: v.name,
-                price: Number(v.price),
-                originalPrice: realOriginalPrice(Number(v.price), v.originalPrice),
-                inStock: v.inStock !== false,
-              })),
-              description: bp.shortDescription || fallbackMatch?.description || 'Sản phẩm thủy sinh cao cấp chuẩn Studio.',
-              badge: bp.isCombo ? 'Combo 3D' : bp.isLivestock ? 'Cá Cảnh Live' : bp.is3dCustomizable ? '3D Config' : undefined,
-              badgeColor: bp.isCombo ? '#06b6d4' : bp.isLivestock ? '#38bdf8' : '#10b981',
-            };
-          });
-
-          setProducts(mapped);
-          setIsLiveDb(true);
-        }
-      } catch (err) {
-        console.warn('API load failed, staying with default catalog:', err);
+  useEffect(() => {
+    if (!categories) return;
+    let stale = false;
+    const { sortBy, direction } = SORTS[sort];
+    setLoading(true);
+    api.searchProducts({
+      keyword,
+      categoryId: Number(activeCategory) || undefined,
+      // Linh kiện của Studio 3D không bán lẻ trên trang cửa hàng
+      excludeCategoryId: categories.find((c) => c.slug === 'linh-kien-studio-3d')?.id,
+      supplierId: shop?.id,
+      sortBy,
+      direction,
+      page,
+      size: PAGE_SIZE,
+    }).then((res) => {
+      if (stale) return;
+      setLoading(false);
+      if (!res.success || !res.data) {
+        setError(res.message ?? 'Không tải được sản phẩm.');
+        return;
       }
-    }
+      setError(null);
+      const { content, page: info } = res.data;
+      const found = content.map((bp) => toProduct(bp, categories.find((c) => c.id === bp.categoryId)?.name ?? ''));
+      setLive((prev) => ({ products: page > 0 && prev ? [...prev.products, ...found] : found, total: info?.totalElements ?? found.length }));
+    });
+    return () => { stale = true; };
+  }, [categories, keyword, activeCategory, sort, shop, page, retry]);
 
-    loadData();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const filtered =
-    activeCategory === 'all'
-      ? products
-      : products.filter((p) => p.category === activeCategory);
+  const filtered = live ? live.products
+    : activeCategory === 'all' ? PRODUCTS : PRODUCTS.filter((p) => p.category === activeCategory);
+  const categoryTabs = isLiveDb && categories
+    ? [CATEGORIES[0], ...categories.filter((c) => c.slug !== 'linh-kien-studio-3d').map((c) => ({ id: String(c.id), label: c.name.replace(/\s*\(.*\)$/, ''), icon: <Tag size={15} /> }))]
+    : CATEGORIES;
 
   /** Sản phẩm với SKU và giá của loại khách đang chọn; chưa chọn thì lấy loại đầu tiên còn hàng. */
   const withChosenVariant = (product: Product): Product => {
@@ -316,6 +348,21 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
           </p>
         </div>
 
+        {isLiveDb && (
+          <div className="field-grid" style={{ maxWidth: '720px', margin: '0 auto 20px' }}>
+            <label className="field">
+              Tìm sản phẩm
+              <input type="search" maxLength={100} placeholder="Tên, mã SKU, gõ không dấu cũng được" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+            <label className="field">
+              Sắp xếp
+              <select value={sort} onChange={(e) => filterBy(() => setSort(e.target.value))}>
+                {Object.entries(SORTS).map(([value, s]) => <option key={value} value={value}>{s.label}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+
         {/* Category Filters */}
         <div
           style={{
@@ -323,15 +370,16 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
             gap: '10px',
             justifyContent: 'center',
             flexWrap: 'wrap',
-            marginBottom: '44px',
+            marginBottom: '28px',
           }}
         >
-          {CATEGORIES.map((cat) => {
+          {categoryTabs.map((cat) => {
             const isActive = activeCategory === cat.id;
             return (
               <button
                 key={cat.id}
-                onClick={() => setActiveCategory(cat.id)}
+                aria-pressed={isActive}
+                onClick={() => filterBy(() => setActiveCategory(cat.id))}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -361,6 +409,14 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
             );
           })}
         </div>
+
+        {live && error && <p role="alert" style={{ textAlign: 'center', color: '#fca5a5', fontSize: '14px', marginBottom: '20px' }}>{error}</p>}
+        {live && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '10px', marginBottom: '20px', fontSize: '13px', color: '#94a3b8' }}>
+            <span role="status">{loading ? 'Đang tìm…' : live.total ? `${live.total} sản phẩm` : 'Không tìm thấy sản phẩm phù hợp.'}</span>
+            {shop && <Button variant="secondary" size="sm" onClick={() => filterBy(() => setShop(undefined))}>Shop: {shop.name} ✕</Button>}
+          </div>
+        )}
 
         {/* Product Grid */}
         <div className="grid grid-4 gap-3">
@@ -536,6 +592,17 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                     {product.description}
                   </p>
 
+                  {product.shop && (
+                    <button
+                      type="button"
+                      title={`Xem hàng của ${product.shop.name}`}
+                      onClick={() => filterBy(() => setShop(product.shop))}
+                      style={{ alignSelf: 'flex-start', padding: 0, background: 'none', border: 'none', color: '#34d399', fontSize: '12px', fontWeight: 600, textAlign: 'left', cursor: 'pointer' }}
+                    >
+                      {product.shop.name}
+                    </button>
+                  )}
+
                   {/* Rating */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '4px' }}>
                     <div style={{ display: 'flex', gap: '2px' }}>
@@ -617,23 +684,11 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
           })}
         </div>
 
-        {/* View All Button */}
-        <div style={{ textAlign: 'center', marginTop: '48px' }}>
-          <button
-            className="btn-secondary flex align-center gap-1"
-            onClick={() => setActiveCategory('all')}
-            style={{
-              margin: '0 auto',
-              display: 'inline-flex',
-              background: 'rgba(15, 23, 42, 0.75)',
-              border: '1px solid rgba(56, 189, 248, 0.25)',
-              color: '#38bdf8',
-            }}
-          >
-            <span>Xem Tất Cả Sản Phẩm ({products.length})</span>
-            <ChevronRight size={16} />
-          </button>
-        </div>
+        {live && live.products.length < live.total && (
+          <div style={{ textAlign: 'center', marginTop: '48px' }}>
+            <Button variant="secondary" loading={loading} disabled={loading} onClick={() => (error ? setRetry(retry + 1) : setPage(page + 1))}>Xem thêm ({live.total - live.products.length})</Button>
+          </div>
+        )}
       </div>
 
       {/* Interactive 3D Product Modal */}

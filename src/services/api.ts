@@ -33,6 +33,7 @@ export interface SpringPage<T> {
 export interface BackendProduct {
   id: string;
   supplierId: string;
+  storeName?: string;
   categoryId: number;
   name: string;
   slug: string;
@@ -538,6 +539,13 @@ export const api = {
     query.set('size', String(params?.size || 20));
     const result = await request<SpringPage<BackendProduct>>(`/products?${query.toString()}`);
     return result.success && result.data ? result.data.content : null;
+  },
+
+  /** Tìm và lọc sản phẩm trang cửa hàng; tham số trống được bỏ qua. */
+  searchProducts(params: { keyword?: string; categoryId?: number; excludeCategoryId?: number; supplierId?: string; sortBy?: string; direction?: string; page: number; size: number }): Promise<ApiResult<SpringPage<BackendProduct>>> {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== '') query.set(key, String(value)); });
+    return request<SpringPage<BackendProduct>>(`/products?${query}`);
   },
 
   async get3DCombos(): Promise<BackendProduct[] | null> {
