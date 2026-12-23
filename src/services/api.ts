@@ -527,6 +527,22 @@ export const api = {
     return request<UserProfile>('/auth/me', {}, { requireAuth: true });
   },
 
+  async updateProfile(payload: { fullName: string; phone: string }): Promise<ApiResult<UserProfile>> {
+    const result = await request<UserProfile>('/account/profile', { method: 'PATCH', body: json(payload) }, { requireAuth: true });
+    if (result.success && result.data) {
+      currentUser = result.data;
+      listeners.forEach((cb) => cb(currentUser));
+    }
+    return result;
+  },
+
+  /** Server thu hồi mọi phiên cũ và trả phiên mới cho thiết bị này. */
+  async changePassword(payload: { currentPassword: string; newPassword: string }): Promise<ApiResult<AuthResponse>> {
+    const result = await request<AuthResponse>('/account/password', { method: 'PUT', body: json(payload) }, { requireAuth: true });
+    if (result.success && result.data) setSession(result.data);
+    return result;
+  },
+
   async getCategories(): Promise<BackendCategory[] | null> {
     const result = await request<BackendCategory[]>('/categories');
     return result.success && result.data ? result.data : null;

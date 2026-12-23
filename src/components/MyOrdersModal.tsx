@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Loader2, Package, QrCode, X } from 'lucide-react';
+import { AlertCircle, Loader2, Package, QrCode } from 'lucide-react';
 import { api, type OrderResponseData } from '../services/api';
 import { canCancel, formatShippingAddress, orderStatusLabel, paymentDeadline, paymentLabel, statusColor, statusLabel, vnd } from '../orders';
+import { Modal } from './Modal';
 import { toast } from './Toast';
 
 interface MyOrdersModalProps {
@@ -47,28 +48,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({ onClose, onShowPay
   };
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(2, 6, 12, 0.85)', backdropFilter: 'blur(12px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="orders-title"
-        style={{ width: '100%', maxWidth: '720px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'linear-gradient(180deg, #0b1320 0%, #070d17 100%)', border: '1px solid rgba(56, 189, 248, 0.28)', borderRadius: '24px', color: '#f8fafc' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 24px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-          <h2 id="orders-title" style={{ margin: 0, fontSize: '19px', fontWeight: 800, fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Package size={20} color="#38bdf8" />
-            Đơn hàng của tôi
-          </h2>
-          <button type="button" onClick={onClose} aria-label="Đóng" style={{ background: 'rgba(255, 255, 255, 0.06)', border: 'none', width: '36px', height: '36px', borderRadius: '50%', display: 'grid', placeItems: 'center', color: '#94a3b8', cursor: 'pointer' }}>
-            <X size={18} />
-          </button>
-        </div>
-
-        <div style={{ overflowY: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <Modal title={<><Package size={20} color="#38bdf8" /> Đơn hàng của tôi</>} onClose={onClose}>
           {error && (
             <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 16px', borderRadius: '12px', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#fca5a5', fontSize: '13px' }}>
               <AlertCircle size={18} style={{ flexShrink: 0 }} />
@@ -145,8 +125,6 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({ onClose, onShowPay
               </div>
             </details>
           ))}
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 };

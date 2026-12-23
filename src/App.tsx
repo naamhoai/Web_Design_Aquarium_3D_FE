@@ -10,6 +10,7 @@ import { TelemetryModal } from './components/TelemetryModal';
 import { CheckoutModal } from './components/CheckoutModal';
 import { OrderSuccessModal } from './components/OrderSuccessModal';
 import { MyOrdersModal } from './components/MyOrdersModal';
+import { ProfileModal } from './components/ProfileModal';
 import { ToastStack, toast } from './components/Toast';
 import { api } from './services/api';
 import type { UserProfile, OrderResponseData, UserDesignResponse } from './services/api';
@@ -55,6 +56,7 @@ export default function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isOrderSuccessOpen, setIsOrderSuccessOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<OrderResponseData | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -201,6 +203,7 @@ export default function App() {
         onOpenAuth={() => setIsAuthOpen(true)}
         onLogout={handleLogout}
         onOpenOrders={() => setIsOrdersOpen(true)}
+        onOpenProfile={() => setIsProfileOpen(true)}
         onOpenTelemetry={() => setIsTelemetryOpen(true)}
       />
 
@@ -619,6 +622,8 @@ export default function App() {
           onShowPayment={(order) => { setCreatedOrder(order); setIsOrderSuccessOpen(true); }}
         />
       )}
+
+      {isProfileOpen && currentUser && <ProfileModal user={currentUser} onClose={() => setIsProfileOpen(false)} />}
 
       {/* Order Success & VietQR Modal */}
       <OrderSuccessModal

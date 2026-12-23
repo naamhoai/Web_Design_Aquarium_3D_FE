@@ -13,6 +13,7 @@ interface NavbarProps {
   onOpenAuth?: () => void;
   onLogout?: () => void;
   onOpenOrders?: () => void;
+  onOpenProfile?: () => void;
   onOpenTelemetry?: () => void;
 }
 
@@ -26,6 +27,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAuth,
   onLogout,
   onOpenOrders,
+  onOpenProfile,
   onOpenTelemetry,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -83,6 +85,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     ...(currentUser
       ? [
           { label: 'Đơn hàng của tôi', onClick: onOpenOrders },
+          { label: 'Hồ sơ của tôi', onClick: onOpenProfile },
           { label: 'Đăng xuất', onClick: onLogout },
         ]
       : [{ label: 'Đăng Nhập', onClick: onOpenAuth }]),
@@ -268,9 +271,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 {currentUser.fullName ? currentUser.fullName.charAt(0).toUpperCase() : 'U'}
               </div>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#f8fafc' }}>
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                title="Hồ sơ của tôi"
+                aria-label="Hồ sơ của tôi"
+                style={{ background: 'transparent', border: 'none', padding: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: '#f8fafc' }}
+              >
                 {currentUser.fullName?.split(' ').slice(-1)[0] || 'Khách'}
-              </span>
+              </button>
               {portal && (
                 <button
                   type="button"
