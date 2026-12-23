@@ -41,6 +41,8 @@ export default function App() {
     }
   });
 
+  const [splashLeaving, setSplashLeaving] = useState(false);
+
   const handleEnterSite = () => {
     try {
       sessionStorage.setItem('aquarium_intro_seen', 'true');
@@ -186,9 +188,13 @@ export default function App() {
   const cartCount = cart.reduce((acc, i) => acc + i.quantity, 0);
   const demoOnlyItems = unorderableItems(cart);
 
-  if (showSplash) return <SplashScreen onEnter={handleEnterSite} />;
+  // Cùng một vị trí trong cây (key) để màn chào không bị dựng lại khi trang hiện ra phía dưới
+  const splash = showSplash && <SplashScreen key="splash" onLeave={() => setSplashLeaving(true)} onEnter={handleEnterSite} />;
+  if (splash && !splashLeaving) return <>{splash}</>;
 
   return (
+    <>
+    {splash}
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#070a0f', color: '#f8fafc' }}>
       <ToastStack />
 
@@ -235,6 +241,7 @@ export default function App() {
               onAddToCart={handleAddToCart}
               isExplodedExternal={isHeroExploded}
               onExplodeChange={setIsHeroExploded}
+              paused={isCartOpen || isCheckoutOpen || isOrderSuccessOpen || isOrdersOpen || isProfileOpen || isAuthOpen || isTelemetryOpen}
             />
 
             {/* CATEGORIES SECTION */}
@@ -263,7 +270,6 @@ export default function App() {
                         borderRadius: '20px',
                         border: '1px solid rgba(56, 189, 248, 0.12)',
                         background: 'rgba(15, 23, 42, 0.72)',
-                        backdropFilter: 'blur(10px)',
                         transition: 'all 0.3s ease',
                       }}
                       onClick={() => handleNavigate('shop')}
@@ -349,7 +355,6 @@ export default function App() {
                         borderRadius: '20px',
                         border: '1px solid rgba(56, 189, 248, 0.12)',
                         background: 'rgba(15, 23, 42, 0.72)',
-                        backdropFilter: 'blur(10px)',
                         display: 'flex',
                         flexDirection: 'column',
                         justifyContent: 'space-between',
@@ -408,7 +413,6 @@ export default function App() {
                         borderRadius: '20px',
                         border: '1px solid rgba(56, 189, 248, 0.1)',
                         background: 'rgba(15, 23, 42, 0.65)',
-                        backdropFilter: 'blur(10px)',
                       }}
                     >
                       <div style={{ display: 'flex', gap: '3px', marginBottom: '14px' }}>
@@ -634,5 +638,6 @@ export default function App() {
         onOpenTelemetry={() => setIsTelemetryOpen(true)}
       />
     </div>
+    </>
   );
 }

@@ -45,6 +45,11 @@
   scrollbar-color: var(--color-primary) var(--color-bg-dark);
 }
 
+/* Trình duyệt mặc định cho nút và ô nhập dùng Arial, chữ tiếng Việt đậm bị lẫn hai kiểu chữ */
+button, input, select, textarea {
+  font-family: inherit;
+}
+
 html, body {
   font-family: var(--font-body);
   /* Nền tối khớp giao diện ứng dụng (tránh chớp trắng khi cuộn quá / tải trang) */
@@ -57,7 +62,12 @@ html, body {
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
   letter-spacing: 0.3px;
+  text-wrap: balance;
 }
+
+p { text-wrap: pretty; }
+
+.lucide { flex-shrink: 0; }
 
 /* Custom Crystal Scrollbar */
 ::-webkit-scrollbar {
@@ -556,6 +566,136 @@ h1, h2, h3, h4, h5, h6 {
 .tag-hot { background: rgba(249, 115, 22, 0.15); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.35); }
 
 /* ==========================================================================
+   Bể 360° đầu trang
+   ========================================================================== */
+.hero-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(540px, 78vh, 800px);
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.hero-render {
+  position: relative;
+  height: 100%;
+}
+
+/* Mép video tan vào nền thay vì lộ khung chữ nhật */
+.hero-media {
+  --fade: 14%;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  height: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 1%, #000 var(--fade), #000 calc(100% - var(--fade)), transparent 99%), linear-gradient(transparent 1%, #000 7%, #000 88%, transparent 99%);
+  mask-image: linear-gradient(90deg, transparent 1%, #000 var(--fade), #000 calc(100% - var(--fade)), transparent 99%), linear-gradient(transparent 1%, #000 7%, #000 88%, transparent 99%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  clip-path: inset(2px); /* cắt vệt 1px ở mép lớp mask */
+}
+
+.hero-media video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.08);
+  transition: opacity 0.35s ease;
+}
+
+.hero-controls {
+  position: absolute;
+  bottom: 22px;
+  left: 16px;
+  right: 16px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 8px 12px 8px 14px;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 30px;
+  background: rgba(7, 12, 20, 0.92);
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.65);
+  cursor: default;
+}
+
+.hero-angles {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .hero-wide { display: none !important; }
+  .hero-stage { height: auto; }
+  .hero-render { height: clamp(280px, 80vw, 460px); }
+  .hero-media { --fade: 5%; }
+
+  .hero-controls {
+    position: static;
+    flex-wrap: wrap;
+    width: auto;
+    gap: 10px;
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 20px;
+  }
+
+  .hero-angles { flex-wrap: wrap; justify-content: center; }
+  .hero-controls .btn-primary { width: 100%; white-space: normal !important; font-size: 11px !important; letter-spacing: 0.2px; }
+}
+
+@media (max-width: 1500px) {
+  .hero-spec-hint { display: none !important; }
+}
+
+/* Bộ lọc danh mục: điện thoại vuốt ngang thay vì xếp thành cột dài */
+.category-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.category-tabs button { flex-shrink: 0; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .category-tabs {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    margin: 0 -24px 14px;
+    padding: 4px 24px 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+/* ==========================================================================
+   Chân trang
+   ========================================================================== */
+.footer-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 40px;
+}
+
+@media (max-width: 900px) {
+  .footer-grid { grid-template-columns: 1fr 1fr; gap: 32px 24px; }
+  .footer-grid > :first-child { grid-column: 1 / -1; }
+}
+
+/* ==========================================================================
    Toast
    ========================================================================== */
 .toast-stack {
@@ -584,7 +724,6 @@ h1, h2, h3, h4, h5, h6 {
   background: rgba(12, 19, 34, 0.96);
   border: 1px solid rgba(56, 189, 248, 0.3);
   box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(12px);
   animation: toast-in 0.25s var(--ease-liquid);
 }
 
@@ -1139,4 +1278,6 @@ h1, h2, h3, h4, h5, h6 {
   }
 
   .toast { animation: none; }
+  html, body { scroll-behavior: auto; }
+  .hero-media video { transition: none; }
 }

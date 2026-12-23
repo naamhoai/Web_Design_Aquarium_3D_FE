@@ -367,15 +367,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
         )}
 
         {/* Category Filters */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '10px',
-            justifyContent: 'center',
-            flexWrap: 'wrap',
-            marginBottom: '28px',
-          }}
-        >
+        <div className="category-tabs">
           {categoryTabs.map((cat) => {
             const isActive = activeCategory === cat.id;
             return (
@@ -395,7 +387,6 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                   background: isActive
                     ? 'linear-gradient(135deg, rgba(6, 182, 212, 0.22), rgba(59, 130, 246, 0.22))'
                     : 'rgba(15, 23, 42, 0.65)',
-                  backdropFilter: 'blur(10px)',
                   color: isActive ? '#38bdf8' : '#94a3b8',
                   fontSize: '13px',
                   fontWeight: 700,
@@ -434,7 +425,6 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                   borderRadius: '18px',
                   border: '1px solid rgba(56, 189, 248, 0.12)',
                   background: 'rgba(15, 23, 42, 0.72)',
-                  backdropFilter: 'blur(12px)',
                   overflow: 'hidden',
                   display: 'flex',
                   flexDirection: 'column',
@@ -457,6 +447,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                   <img
                     src={product.image}
                     alt={product.name}
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src =
                         'https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=600&auto=format&fit=crop&q=80';
@@ -528,7 +520,6 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({ onAddToCart }) =
                       bottom: '12px',
                       right: '12px',
                       background: 'rgba(7, 12, 20, 0.88)',
-                      backdropFilter: 'blur(8px)',
                       color: '#38bdf8',
                       border: '1px solid rgba(56, 189, 248, 0.45)',
                       borderRadius: '20px',

@@ -103,16 +103,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         height: '72px',
         display: 'flex',
         alignItems: 'center',
-        background: scrolled ? 'rgba(7, 12, 20, 0.92)' : 'rgba(7, 12, 20, 0.75)',
+        background: scrolled ? '#070c14' : 'rgba(7, 12, 20, 0.85)',
         borderBottom: '1px solid rgba(56, 189, 248, 0.15)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
         boxShadow: scrolled ? '0 4px 24px rgba(0, 0, 0, 0.4)' : 'none',
-        transition: 'all 0.35s ease',
+        transition: 'background 0.35s ease, box-shadow 0.35s ease',
       }}
     >
       <div
-        className="container flex align-center justify-between"
+        className="container-wide flex align-center justify-between"
         style={{ width: '100%' }}
       >
         {/* Logo & API Status Badge */}
@@ -124,6 +122,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <Waves size={28} color="#38bdf8" />
             <span
+              className="nav-logo"
               style={{
                 fontFamily: 'var(--font-heading)',
                 fontSize: '22px',
@@ -139,6 +138,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           <div
+            className="nav-badge"
             onClick={onOpenTelemetry}
             role="button"
             tabIndex={0}
@@ -169,14 +169,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 boxShadow: isLive ? '0 0 8px #10b981' : 'none',
               }}
             />
-            <span className="hide-mobile">
+            <span className="nav-status">
               {isLive === null ? 'Đang kết nối...' : isLive ? 'Backend Online' : 'Chế độ Demo'}
             </span>
           </div>
         </div>
 
         {/* Desktop Links */}
-        <div className="hide-mobile flex align-center gap-4" style={{ listStyle: 'none' }}>
+        <div className="hide-mobile nav-links">
           {navLinks.map((link) => {
             const isStudioLink = link.id === 'customizer';
             const isActive = isStudioLink
@@ -402,7 +402,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {!portal && (
             <button
               onClick={() => handleLinkClick('customizer')}
-              className="btn-primary hide-mobile flex align-center gap-1"
+              className="btn-primary nav-cta flex align-center gap-1"
               style={{ padding: '10px 18px', fontSize: '12px' }}
             >
               <Sparkles size={13} />
@@ -438,8 +438,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             left: 0,
             width: '100%',
             height: 'calc(100vh - 72px)',
-            background: 'rgba(7, 12, 20, 0.97)',
-            backdropFilter: 'blur(20px)',
+            background: 'rgba(7, 12, 20, 0.98)',
             borderTop: '1px solid rgba(56, 189, 248, 0.15)',
             zIndex: 1001,
             padding: '32px 24px',
@@ -484,7 +483,18 @@ export const Navbar: React.FC<NavbarProps> = ({
       )}
 
       <style>{`
-        @media (max-width: 1100px) {
+        nav button { white-space: nowrap; }
+        .nav-links { display: flex; align-items: center; gap: clamp(14px, 2vw, 32px); }
+        @media (max-width: 1400px) { .nav-status { display: none; } }
+        @media (max-width: 480px) {
+          nav > .container-wide { padding: 0 14px; }
+          nav .gap-2 { gap: 8px; }
+          .nav-badge { display: none !important; }
+          .nav-logo { font-size: 19px !important; letter-spacing: 0.4px !important; }
+        }
+        /* Trùng với link Studio 3D, nhường chỗ cho các nút tài khoản */
+        @media (max-width: 1320px) { .nav-cta { display: none !important; } }
+        @media (max-width: 1180px) {
           .hide-mobile { display: none !important; }
           .show-mobile-inline { display: inline-flex !important; }
         }

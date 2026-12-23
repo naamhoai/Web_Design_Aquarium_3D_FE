@@ -185,6 +185,8 @@ interface HeroCinematicProps {
   onAddToCart: (item: AddToCartInput) => void;
   isExplodedExternal?: boolean;
   onExplodeChange?: (exploded: boolean) => void;
+  /** Đang có hộp thoại phủ lên: dừng video để không phải làm mờ lại nền ở từng khung hình. */
+  paused?: boolean;
 }
 
 export const HeroCinematic: React.FC<HeroCinematicProps> = ({
@@ -192,6 +194,7 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
   onAddToCart,
   isExplodedExternal,
   onExplodeChange,
+  paused = false,
 }) => {
   // Exploded state: false = Assembled Nano Cube, true = Exploded 6 Layers
   const [isExploded, setIsExploded] = useState(isExplodedExternal ?? false);
@@ -250,45 +253,53 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
   // Ripple shockwave state when clicking on tank to explode
   const [shockwave, setShockwave] = useState<{ x: number; y: number; key: number } | null>(null);
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const dragStartX = useRef<number>(0);
-  const dragStartTime = useRef<number>(0);
-  const hasMovedRef = useRef<boolean>(false);
+  // Hai video xếp chồng, bản bóc tách nằm trên: đổi qua lại chỉ là mờ dần, không phải tải lại
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const assembledRef = useRef<HTMLVideoElement | null>(null);
+  const explodedRef = useRef<HTMLVideoElement | null>(null);
+  const [assembledReady, setAssembledReady] = useState(false);
+  const [explodedReady, setExplodedReady] = useState(false);
+  const [inView, setInView] = useState(true);
+  const showExploded = isExploded && explodedReady;
+  const activeVideo = () => (showExploded ? explodedRef : assembledRef).current;
 
-  // Keep rotation angle in sync when toggling exploded mode
+  const dragStartX = useRef(0);
+  const dragStartTime = useRef(0);
+  const hasMovedRef = useRef(false);
+  /** Vị trí mới nhất khách kéo tới, chờ video tua xong lần trước. */
+  const pendingSeek = useRef<number | null>(null);
+
   const toggleExplode = (clientX?: number, clientY?: number) => {
     const nextVal = !isExploded;
     setIsExploded(nextVal);
     onExplodeChange?.(nextVal);
-
-    if (videoRef.current) {
-      const dur = videoRef.current.duration || 10;
-      const currentRatio = (videoRef.current.currentTime / dur) % 1;
-
-      // Trigger ripple effect if client coords provided
-      if (clientX !== undefined && clientY !== undefined) {
-        setShockwave({ x: clientX, y: clientY, key: Date.now() });
-      }
-
-      // Restore exact rotation angle in the corresponding video
-      setTimeout(() => {
-        if (videoRef.current) {
-          const newDur = videoRef.current.duration || 10;
-          videoRef.current.currentTime = currentRatio * newDur;
-          if (isPlaying) {
-            videoRef.current.play().catch(() => {});
-          }
-        }
-      }, 40);
+    if (clientX !== undefined && clientY !== undefined) {
+      setShockwave({ x: clientX, y: clientY, key: Date.now() });
     }
   };
 
-  // Sync video time when switching video sources
+  // Cuộn qua khỏi bể thì dừng video
   useEffect(() => {
-    if (videoRef.current && isPlaying) {
-      videoRef.current.play().catch(() => {});
-    }
-  }, [isExploded, isPlaying]);
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    if (stageRef.current) observer.observe(stageRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  // Giữ nguyên góc xoay khi đổi giữa hai video
+  useEffect(() => {
+    const [to, from] = showExploded ? [explodedRef.current, assembledRef.current] : [assembledRef.current, explodedRef.current];
+    if (to?.duration && from?.duration) to.currentTime = (from.currentTime / from.duration) * to.duration;
+  }, [showExploded]);
+
+  const shouldPlay = isPlaying && !isDragging && inView && !activeLayer && !paused;
+  useEffect(() => {
+    const [on, off] = showExploded ? [explodedRef.current, assembledRef.current] : [assembledRef.current, explodedRef.current];
+    if (shouldPlay) on?.play().catch(() => {});
+    else on?.pause();
+    // iOS chỉ tải video khi được phát
+    if (isExploded && !explodedReady) off?.play().catch(() => {});
+    else off?.pause();
+  }, [shouldPlay, showExploded, isExploded, explodedReady]);
 
   // Listen for Escape key to close active layer modal
   useEffect(() => {
@@ -303,135 +314,58 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
 
   const togglePlayPause = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!videoRef.current) return;
-    if (videoRef.current.paused) {
-      videoRef.current.play();
-      setIsPlaying(true);
-    } else {
-      videoRef.current.pause();
-      setIsPlaying(false);
-    }
+    setIsPlaying(!isPlaying);
   };
 
-  // Drag-to-Rotate handlers
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (!videoRef.current) return;
+  // Kéo để xoay: chuột và cảm ứng dùng chung pointer events
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const video = activeVideo();
+    if (!video || e.button !== 0 || (e.target as Element).closest('button, .hero-controls')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
     hasMovedRef.current = false;
     dragStartX.current = e.clientX;
-    dragStartTime.current = videoRef.current.currentTime;
-    videoRef.current.pause();
-    setIsPlaying(false);
+    dragStartTime.current = video.currentTime;
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging || !videoRef.current) return;
+  const seek = (video: HTMLVideoElement) => {
+    if (pendingSeek.current === null || video.seeking) return;
+    video.currentTime = pendingSeek.current;
+    pendingSeek.current = null;
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    const video = activeVideo();
+    if (!isDragging || !video) return;
     const deltaX = e.clientX - dragStartX.current;
-    if (Math.abs(deltaX) > 6) {
-      hasMovedRef.current = true;
-    }
-    const dur = videoRef.current.duration || 10;
+    if (Math.abs(deltaX) > 6) hasMovedRef.current = true;
+    if (!hasMovedRef.current) return;
+    const dur = video.duration || 10;
     // 380px drag = full 360 degree rotation
-    const timeDelta = (deltaX / 380) * dur;
-    let targetTime = (dragStartTime.current + timeDelta) % dur;
-    if (targetTime < 0) targetTime += dur;
-
-    videoRef.current.currentTime = targetTime;
+    pendingSeek.current = (((dragStartTime.current + (deltaX / 380) * dur) % dur) + dur) % dur;
+    seek(video);
   };
 
-  const handleMouseUp = (e: React.MouseEvent) => {
-    if (isDragging) {
-      setIsDragging(false);
-      // If user did not drag, it was an intentional CLICK on the tank!
-      if (!hasMovedRef.current) {
-        const rect = e.currentTarget.getBoundingClientRect();
-        if (!isExploded) {
-          // In assembled mode: click on tank to explode!
-          toggleExplode(e.clientX - rect.left, e.clientY - rect.top);
-        } else {
-          // In exploded mode: click on that specific layer of the tank to open its modal!
-          const clickYRatio = (e.clientY - rect.top) / rect.height;
-          let targetIndex = 0;
-          if (clickYRatio < 0.20) targetIndex = 0;       // Tầng 1: Đèn LED
-          else if (clickYRatio < 0.35) targetIndex = 1;  // Tầng 2: Nắp kính
-          else if (clickYRatio < 0.50) targetIndex = 2;  // Tầng 3: Lũa & Cá
-          else if (clickYRatio < 0.65) targetIndex = 3;  // Tầng 4: Bể kính
-          else if (clickYRatio < 0.80) targetIndex = 4;  // Tầng 5: Phân nền ADA
-          else targetIndex = 5;                          // Tầng 6: Hệ lọc ngầm
-
-          setActiveLayer(layers[targetIndex]);
-        }
-      } else {
-        if (videoRef.current) {
-          videoRef.current.play().catch(() => {});
-          setIsPlaying(true);
-        }
-      }
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (!isDragging) return;
+    setIsDragging(false);
+    // Không kéo thì là bấm vào bể
+    if (hasMovedRef.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!isExploded) {
+      toggleExplode(e.clientX - rect.left, e.clientY - rect.top);
+      return;
     }
-  };
-
-  // Touch handlers for mobile
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (!videoRef.current || !e.touches[0]) return;
-    setIsDragging(true);
-    hasMovedRef.current = false;
-    dragStartX.current = e.touches[0].clientX;
-    dragStartTime.current = videoRef.current.currentTime;
-    videoRef.current.pause();
-    setIsPlaying(false);
-  };
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (!isDragging || !videoRef.current || !e.touches[0]) return;
-    const deltaX = e.touches[0].clientX - dragStartX.current;
-    if (Math.abs(deltaX) > 8) {
-      hasMovedRef.current = true;
-    }
-    const dur = videoRef.current.duration || 10;
-    const timeDelta = (deltaX / 300) * dur;
-    let targetTime = (dragStartTime.current + timeDelta) % dur;
-    if (targetTime < 0) targetTime += dur;
-
-    videoRef.current.currentTime = targetTime;
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (isDragging) {
-      setIsDragging(false);
-      if (!hasMovedRef.current) {
-        const rect = e.currentTarget.getBoundingClientRect();
-        const touch = e.changedTouches[0];
-        if (touch) {
-          if (!isExploded) {
-            toggleExplode(touch.clientX - rect.left, touch.clientY - rect.top);
-          } else {
-            const clickYRatio = (touch.clientY - rect.top) / rect.height;
-            let targetIndex = 0;
-            if (clickYRatio < 0.20) targetIndex = 0;
-            else if (clickYRatio < 0.35) targetIndex = 1;
-            else if (clickYRatio < 0.50) targetIndex = 2;
-            else if (clickYRatio < 0.65) targetIndex = 3;
-            else if (clickYRatio < 0.80) targetIndex = 4;
-            else targetIndex = 5;
-
-            setActiveLayer(layers[targetIndex]);
-          }
-        }
-      } else {
-        if (videoRef.current) {
-          videoRef.current.play().catch(() => {});
-          setIsPlaying(true);
-        }
-      }
-    }
+    // 6 tầng chia đều khoảng 6% - 94% chiều cao, khớp các dải sáng khi rê chuột
+    const ratio = ((e.clientY - rect.top) / rect.height - 0.06) / 0.88;
+    setActiveLayer(layers[Math.min(5, Math.max(0, Math.floor(ratio * 6)))]);
   };
 
   // Jump to specific angle
   const handleSetAngleRatio = (ratio: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!videoRef.current) return;
-    const dur = videoRef.current.duration || 10;
-    videoRef.current.currentTime = ratio * dur;
+    const video = activeVideo();
+    if (video) video.currentTime = ratio * (video.duration || 10);
   };
 
   // Add to cart handlers
@@ -508,11 +442,9 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
           top: '-15%',
           left: '50%',
           transform: 'translateX(-50%)',
-          width: '900px',
-          height: '500px',
-          borderRadius: '50%',
-          background: 'radial-gradient(ellipse, rgba(6, 182, 212, 0.18) 0%, rgba(59, 130, 246, 0.04) 55%, transparent 75%)',
-          filter: 'blur(80px)',
+          width: '1200px',
+          height: '760px',
+          background: 'radial-gradient(closest-side, rgba(6, 182, 212, 0.15) 0%, rgba(6, 182, 212, 0.07) 40%, rgba(59, 130, 246, 0.02) 75%, transparent 100%)',
           pointerEvents: 'none',
           zIndex: 1,
         }}
@@ -531,7 +463,7 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
           }}
         >
           {/* Eyebrow badge */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px 12px' }}>
             <div
               style={{
                 display: 'inline-flex',
@@ -559,7 +491,7 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
             </div>
 
             {/* Current State Indicator */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <span
                 style={{
                   fontSize: '12px',
@@ -585,6 +517,7 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
 
               {isLiveBom && (
                 <span
+                  className="hero-wide"
                   style={{
                     fontSize: '11px',
                     color: '#38bdf8',
@@ -638,23 +571,13 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
 
         {/* ── Main Tank Viewport (Huge Cinematic Turntable - Borderless) ── */}
         <div
-          style={{
-            position: 'relative',
-            width: '100%',
-            height: 'clamp(540px, 78vh, 800px)',
-            borderRadius: '0px',
-            border: 'none',
-            background: 'transparent',
-            boxShadow: 'none',
-            overflow: 'hidden',
-            cursor: isDragging ? 'grabbing' : 'grab',
-          }}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
+          ref={stageRef}
+          className="hero-stage"
+          style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={() => setIsDragging(false)}
         >
           {/* Click Shockwave Effect */}
           {shockwave && (
@@ -677,36 +600,38 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
 
           {/* Top Stage Instructions Badge */}
           <div
+            className="hero-wide"
             style={{
               position: 'absolute',
               top: '16px',
               left: '18px',
+              pointerEvents: 'none',
               zIndex: 30,
               display: 'flex',
               alignItems: 'center',
               gap: '10px',
-              background: 'rgba(7, 12, 20, 0.88)',
+              background: 'rgba(7, 12, 20, 0.92)',
               border: '1px solid rgba(56, 189, 248, 0.25)',
-              backdropFilter: 'blur(12px)',
               padding: '8px 18px',
               borderRadius: '24px',
               boxShadow: '0 6px 20px rgba(0, 0, 0, 0.5)',
             }}
           >
-            <RotateCw size={14} className="spin-slow" color="#38bdf8" />
+            <RotateCw size={14} className={shouldPlay ? 'spin-slow' : undefined} color="#38bdf8" />
             <span style={{ fontSize: '12px', fontWeight: 700, color: '#f8fafc' }}>
               {isExploded
-                ? 'ĐANG BÓC TÁCH 6 TẦNG — KÉO ĐỂ XOAY 360° • NHẤP VÀO BỂ ĐỂ LẮP RÁP LẠI'
+                ? 'ĐANG BÓC TÁCH 6 TẦNG — KÉO ĐỂ XOAY 360° • NHẤP TỪNG TẦNG ĐỂ XEM THÔNG SỐ'
                 : 'HỒ CÁ NANO CUBE — KÉO ĐỂ XOAY 360° • NHẤP VÀO BỂ ĐỂ BÓC TÁCH'}
             </span>
           </div>
 
           {/* Central Action Prompt Button */}
           <div
+            className="hero-wide"
             style={{
               position: 'absolute',
-              top: '20px',
-              right: '20px',
+              top: '16px',
+              right: '18px',
               zIndex: 35,
             }}
           >
@@ -715,10 +640,6 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
                 e.stopPropagation();
                 toggleExplode();
               }}
-              onMouseDown={(e) => e.stopPropagation()}
-              onMouseUp={(e) => e.stopPropagation()}
-              onTouchStart={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
               style={{
                 background: isExploded
                   ? 'linear-gradient(135deg, #f59e0b, #ef4444)'
@@ -740,50 +661,31 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
           </div>
 
           {/* RENDER STAGE: 360° Studio Turntable */}
-          <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-              {/* Subtle spotlight pedestal glow underneath the tank */}
-              <div
-                style={{
-                  position: 'absolute',
-                  bottom: '12%',
-                  left: '50%',
-                  transform: 'translateX(-50%)',
-                  width: '65%',
-                  height: '100px',
-                  borderRadius: '50%',
-                  background: isExploded
-                    ? 'radial-gradient(ellipse, rgba(245, 158, 11, 0.14) 0%, transparent 70%)'
-                    : 'radial-gradient(ellipse, rgba(6, 182, 212, 0.16) 0%, transparent 70%)',
-                  filter: 'blur(35px)',
-                  pointerEvents: 'none',
-                  zIndex: 2,
-                }}
-              />
-
-              <video
-                ref={videoRef}
-                key={isExploded ? 'exploded-video' : 'assembled-video'}
-                src={
-                  isExploded
-                    ? '/videos/aquarium_exploded_view.mp4'
-                    : '/videos/aquarium_nano_cube.mp4'
-                }
-                autoPlay
-                loop
-                muted
-                playsInline
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  display: 'block',
-                  background: 'transparent',
-                  transform: 'scale(1.08)',
-                  transformOrigin: 'center center',
-                  zIndex: 3,
-                  position: 'relative',
-                }}
-              />
+          <div className="hero-render">
+              <div className="hero-media">
+                <video
+                  ref={assembledRef}
+                  src="/videos/aquarium_nano_cube.mp4"
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  onCanPlayThrough={() => setAssembledReady(true)}
+                  onSeeked={(e) => seek(e.currentTarget)}
+                />
+                {/* Tải sẵn sau khi video chính đã đủ dữ liệu để lần bấm đầu tiên không bị khựng */}
+                <video
+                  ref={explodedRef}
+                  src="/videos/aquarium_exploded_view.mp4"
+                  preload={isExploded || assembledReady ? 'auto' : 'none'}
+                  loop
+                  muted
+                  playsInline
+                  onLoadedData={() => setExplodedReady(true)}
+                  onSeeked={(e) => seek(e.currentTarget)}
+                  style={{ opacity: showExploded ? 1 : 0 }}
+                />
+              </div>
 
               {/* ── 6 Clickable layer horizontal bands directly on the tank in Exploded Mode ── */}
               {isExploded && (
@@ -803,20 +705,12 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
                   {layers.map((layer) => (
                     <div
                       key={`band-${layer.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveLayer(layer);
-                      }}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onMouseUp={(e) => e.stopPropagation()}
-                      onTouchStart={(e) => e.stopPropagation()}
-                      onTouchEnd={(e) => e.stopPropagation()}
                       style={{
                         flex: 1,
                         pointerEvents: 'auto',
                         cursor: 'pointer',
                         borderRadius: '12px',
-                        transition: 'all 0.2s ease',
+                        transition: 'background 0.2s ease, box-shadow 0.2s ease',
                       }}
                       onMouseEnter={(e) => {
                         e.currentTarget.style.background = 'rgba(6, 182, 212, 0.08)';
@@ -849,7 +743,8 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
                         key={layer.id}
                         style={{
                           position: 'absolute',
-                          top: `${layer.topPercent}%`,
+                          // không để tầng cuối chạm thanh điều khiển
+                          top: `min(${layer.topPercent}%, calc(100% - 104px))`,
                           right: 'clamp(16px, 5vw, 70px)',
                           transform: 'translateY(-50%)',
                           pointerEvents: 'auto',
@@ -858,10 +753,6 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
                           gap: '8px',
                           zIndex: 35,
                         }}
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onMouseUp={(e) => e.stopPropagation()}
-                        onTouchStart={(e) => e.stopPropagation()}
-                        onTouchEnd={(e) => e.stopPropagation()}
                       >
                         {/* Connecting indicator line */}
                         <div
@@ -880,15 +771,12 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
                             e.stopPropagation();
                             setActiveLayer(isSelected ? null : layer);
                           }}
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onMouseUp={(e) => e.stopPropagation()}
-                          onTouchStart={(e) => e.stopPropagation()}
-                          onTouchEnd={(e) => e.stopPropagation()}
+                          aria-label={`Tầng ${layer.step}: ${layer.name}`}
                           style={{
                             display: 'flex',
                             alignItems: 'center',
                             gap: '10px',
-                            padding: '8px 18px',
+                            padding: '8px',
                             borderRadius: '24px',
                             background: isSelected
                               ? 'linear-gradient(135deg, #0284c7, #06b6d4)'
@@ -898,8 +786,6 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
                               : '1.5px solid rgba(56, 189, 248, 0.45)',
                             color: isSelected ? '#ffffff' : '#f8fafc',
                             cursor: 'pointer',
-                            backdropFilter: 'blur(16px)',
-                            WebkitBackdropFilter: 'blur(16px)',
                             boxShadow: isSelected
                               ? '0 0 24px rgba(6, 182, 212, 0.65)'
                               : '0 4px 20px rgba(0, 0, 0, 0.6)',
@@ -936,10 +822,11 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
                           >
                             {layer.step}
                           </span>
-                          <span style={{ fontSize: '13px', fontWeight: 700, letterSpacing: '0.2px' }}>
+                          <span className="hero-wide" style={{ fontSize: '13px', fontWeight: 700, letterSpacing: '0.2px', paddingRight: '8px' }}>
                             {layer.name}
                           </span>
                           <span
+                            className="hero-wide hero-spec-hint"
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -964,34 +851,14 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
             </div>
 
           {/* ── Bottom Floating Controls (Play/Pause, Angle Presets, Full CTA - No Video Slider/Time) ── */}
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '22px',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              zIndex: 30,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '12px',
-              background: 'rgba(7, 12, 20, 0.84)',
-              border: '1px solid rgba(56, 189, 248, 0.25)',
-              borderRadius: '30px',
-              padding: '8px 18px',
-              backdropFilter: 'blur(16px)',
-              boxShadow: '0 10px 35px rgba(0, 0, 0, 0.65)',
-              maxWidth: 'calc(100% - 32px)',
-              flexWrap: 'wrap',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="hero-controls">
             {/* Play/Pause Rotate Button */}
             <button
               onClick={togglePlayPause}
               style={{
                 width: '32px',
                 height: '32px',
+                flexShrink: 0,
                 borderRadius: '50%',
                 border: 'none',
                 background: 'rgba(56, 189, 248, 0.15)',
@@ -1008,7 +875,7 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
             </button>
 
             {/* Angle Preset Quick Buttons */}
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div className="hero-angles">
               {[
                 { label: '0° Mặt Trước', ratio: 0 },
                 { label: '45° Góc Nghiêng', ratio: 0.125 },
@@ -1044,7 +911,7 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
             </div>
 
             {/* Subtle Divider */}
-            <div style={{ width: '1px', height: '18px', background: 'rgba(255, 255, 255, 0.15)' }} />
+            <div className="hero-wide" style={{ width: '1px', height: '18px', background: 'rgba(255, 255, 255, 0.15)' }} />
 
             {/* Buy Whole Bundle CTA */}
             <button
@@ -1090,7 +957,6 @@ export const HeroCinematic: React.FC<HeroCinematicProps> = ({
             borderRadius: '20px',
             background: 'rgba(15, 23, 42, 0.65)',
             border: '1px solid rgba(56, 189, 248, 0.12)',
-            backdropFilter: 'blur(10px)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>

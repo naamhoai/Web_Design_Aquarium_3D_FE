@@ -2,20 +2,23 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowRight, Sparkles, Volume2, VolumeX } from 'lucide-react';
 
 interface SplashScreenProps {
+  /** Bắt đầu mờ dần: dựng sẵn trang phía dưới. */
+  onLeave: () => void;
   onEnter: () => void;
 }
 
-export const SplashScreen: React.FC<SplashScreenProps> = ({ onEnter }) => {
+export const SplashScreen: React.FC<SplashScreenProps> = ({ onLeave, onEnter }) => {
   const [isFading, setIsFading] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
 
   const handleEnterClick = useCallback(() => {
     if (isFading) return;
     setIsFading(true);
+    onLeave();
     setTimeout(() => {
       onEnter();
     }, 700);
-  }, [isFading, onEnter]);
+  }, [isFading, onLeave, onEnter]);
 
   // Keyboard shortcut: Space, Enter, or Escape to enter site
   useEffect(() => {
@@ -112,7 +115,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onEnter }) => {
           left: 0,
           width: '100%',
           zIndex: 10,
-          padding: '24px 32px',
+          padding: '24px clamp(16px, 4vw, 32px)',
+          gap: '12px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -128,7 +132,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onEnter }) => {
             borderRadius: '24px',
             background: 'rgba(7, 12, 20, 0.65)',
             border: '1px solid rgba(56, 189, 248, 0.3)',
-            backdropFilter: 'blur(12px)',
           }}
         >
           <Sparkles size={14} color="#38bdf8" />
@@ -153,6 +156,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onEnter }) => {
             style={{
               width: '38px',
               height: '38px',
+              flexShrink: 0,
               borderRadius: '50%',
               border: '1px solid rgba(255, 255, 255, 0.15)',
               background: 'rgba(7, 12, 20, 0.65)',
@@ -161,7 +165,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onEnter }) => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              backdropFilter: 'blur(12px)',
               transition: 'all 0.2s',
             }}
             title={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
@@ -180,6 +183,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onEnter }) => {
               alignItems: 'center',
               gap: '6px',
               padding: '8px 18px',
+              whiteSpace: 'nowrap',
               borderRadius: '20px',
               border: '1px solid rgba(255, 255, 255, 0.18)',
               background: 'rgba(7, 12, 20, 0.65)',
@@ -187,7 +191,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onEnter }) => {
               fontSize: '12px',
               fontWeight: 700,
               cursor: 'pointer',
-              backdropFilter: 'blur(12px)',
               transition: 'all 0.2s',
             }}
             onMouseEnter={(e) => {
@@ -223,11 +226,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onEnter }) => {
           onClick={(e) => e.stopPropagation()}
           style={{
             maxWidth: '680px',
-            padding: '40px 48px',
+            padding: '40px clamp(20px, 6vw, 48px)',
             borderRadius: '28px',
-            background: 'rgba(6, 11, 20, 0.72)',
+            background: 'rgba(6, 11, 20, 0.8)',
             border: '1px solid rgba(56, 189, 248, 0.3)',
-            backdropFilter: 'blur(20px)',
             boxShadow: '0 25px 80px rgba(0, 0, 0, 0.7), 0 0 50px rgba(6, 182, 212, 0.15)',
             display: 'flex',
             flexDirection: 'column',
@@ -281,7 +283,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onEnter }) => {
             onClick={handleEnterClick}
             className="btn-primary"
             style={{
-              padding: '16px 40px',
+              padding: '16px clamp(20px, 6vw, 40px)',
               fontSize: '14px',
               fontWeight: 800,
               letterSpacing: '1.5px',

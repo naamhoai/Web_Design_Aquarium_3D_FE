@@ -14,7 +14,7 @@ export const Footer: React.FC = () => {
     <footer style={{ background: '#0f172a', color: '#cbd5e1', fontFamily: 'var(--font-body)' }}>
       {/* Main Footer */}
       <div className="container" style={{ padding: '64px 24px 40px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: '40px' }}>
+        <div className="footer-grid">
           {/* Brand Column */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
@@ -139,7 +139,7 @@ export const Footer: React.FC = () => {
               Cập nhật thông tin cá nhập mới, tips chăm sóc thủy sinh và deal giảm giá hàng tuần.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: '10px', flex: '0 0 auto' }}>
+          <div style={{ display: 'flex', gap: '10px', flex: '0 1 340px', minWidth: 0 }}>
             <input
               type="email"
               placeholder="Email của bạn..."
@@ -151,7 +151,8 @@ export const Footer: React.FC = () => {
                 color: '#f8fafc',
                 fontSize: '13px',
                 outline: 'none',
-                width: '220px',
+                flex: 1,
+                minWidth: 0,
               }}
             />
             <button
