@@ -4,7 +4,7 @@ import {
   Truck, ArrowRight, Activity, X
 } from 'lucide-react';
 import type { OrderResponseData } from '../services/api';
-import { orderStatusLabel, statusLabel } from '../orders';
+import { orderStatusLabel, paymentDeadline, statusLabel } from '../orders';
 
 /**
  * Thông tin nhận chuyển khoản lấy từ biến môi trường (.env) — KHÔNG hard-code số tài khoản.
@@ -332,6 +332,8 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
               </div>
             </div>
           )}
+
+          {order.paymentDueAt && <p style={{ fontSize: '13px', color: '#fbbf24', marginBottom: '20px' }}>{paymentDeadline(order)}</p>}
 
           {/* Sub-Orders Breakdown */}
           {order.subOrders && order.subOrders.length > 0 && (

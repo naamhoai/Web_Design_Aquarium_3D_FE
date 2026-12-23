@@ -41,6 +41,10 @@ export function paymentLabel(order: OrderResponseData): string {
     Number(order.refundDue) > 0 && `đang chờ hoàn ${vnd(order.refundDue!)}`].filter(Boolean).join(', ');
 }
 
+export const paymentDeadline = (order: OrderResponseData) => order.paymentDueAt
+  ? `Chuyển khoản trước ${new Date(order.paymentDueAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}, quá hạn đơn sẽ tự hủy.`
+  : null;
+
 /** Cùng điều kiện với OrderService.cancelOrder; server vẫn là nơi quyết định cuối cùng. */
 export const canCancel = (order: OrderResponseData) =>
   ['PENDING_PAYMENT', 'PAID', 'PROCESSING'].includes(order.status)

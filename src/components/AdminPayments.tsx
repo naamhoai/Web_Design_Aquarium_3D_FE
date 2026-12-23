@@ -56,14 +56,31 @@ export const AdminPayments: React.FC = () => {
         </div>
         <p style={muted}>{new Date(order.createdAt).toLocaleString('vi-VN')} · {statusLabel(order.status)}</p>
         <p style={muted}>{formatShippingAddress(order.shippingAddress)}</p>
-        {order.paymentStatus === 'PENDING' && cancelledPart > 0 && (
+        {order.paymentStatus === 'PENDING' && order.status !== 'CANCELLED' && cancelledPart > 0 && (
           <p style={{ ...muted, color: '#fbbf24' }}>Một shop đã hủy phần {vnd(cancelledPart)}. Khách chuyển đủ tiền thì sau khi xác nhận, phần này sẽ vào mục cần hoàn.</p>
         )}
       </>
     );
   };
 
-  const waiting = (orders ?? []).filter((o) => o.paymentStatus === 'PENDING');
+  const confirmForm = (order: OrderResponseData) => (
+    <form
+      style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'flex-end', gap: '8px', marginTop: '12px' }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(order, api.confirmPayment(order.id, (codes[order.id] ?? '').trim()), 'đã xác nhận nhận tiền');
+      }}
+    >
+      <label className="field" style={{ flex: '0 1 260px' }}>
+        Mã giao dịch ngân hàng
+        <input required minLength={4} maxLength={100} value={codes[order.id] ?? ''} onChange={(e) => setCodes((prev) => ({ ...prev, [order.id]: e.target.value }))} />
+      </label>
+      <Button type="submit" size="sm" disabled={busyId !== null} loading={busyId === order.id}>Đã nhận tiền</Button>
+    </form>
+  );
+
+  const waiting = (orders ?? []).filter((o) => o.paymentStatus === 'PENDING' && o.status !== 'CANCELLED');
+  const cancelled = (orders ?? []).filter((o) => o.paymentStatus === 'PENDING' && o.status === 'CANCELLED');
   const refunds = (orders ?? []).filter((o) => o.paymentStatus === 'SUCCESS');
 
   return (
@@ -106,22 +123,24 @@ export const AdminPayments: React.FC = () => {
             {waiting.map((order) => (
               <article key={order.id} style={card}>
                 {summary(order)}
-                <form
-                  style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'flex-end', gap: '8px', marginTop: '12px' }}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    run(order, api.confirmPayment(order.id, (codes[order.id] ?? '').trim()), 'đã xác nhận nhận tiền');
-                  }}
-                >
-                  <label className="field" style={{ flex: '0 1 260px' }}>
-                    Mã giao dịch ngân hàng
-                    <input required minLength={4} maxLength={100} value={codes[order.id] ?? ''} onChange={(e) => setCodes((prev) => ({ ...prev, [order.id]: e.target.value }))} />
-                  </label>
-                  <Button type="submit" size="sm" disabled={busyId !== null} loading={busyId === order.id}>Đã nhận tiền</Button>
-                </form>
+                {order.paymentDueAt && <p style={{ ...muted, color: '#fbbf24' }}>Tự hủy lúc {new Date(order.paymentDueAt).toLocaleString('vi-VN')} nếu chưa xác nhận tiền.</p>}
+                {confirmForm(order)}
               </article>
             ))}
           </section>
+
+          {cancelled.length > 0 && (
+            <details>
+              <summary style={{ ...heading, cursor: 'pointer' }}>Đơn đã hủy, chưa nhận tiền ({cancelled.length})</summary>
+              <p style={{ ...muted, marginBottom: '12px' }}>Tiền của đơn đã hủy về muộn thì nhập mã giao dịch ở đây, đơn sẽ vào mục cần hoàn.</p>
+              {cancelled.map((order) => (
+                <article key={order.id} style={card}>
+                  {summary(order)}
+                  {confirmForm(order)}
+                </article>
+              ))}
+            </details>
+          )}
 
           {confirmed.length > 0 && (
             <section aria-label="Đã xác nhận gần đây">

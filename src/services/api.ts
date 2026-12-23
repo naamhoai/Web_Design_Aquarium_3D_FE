@@ -228,6 +228,8 @@ export interface OrderResponseData {
   customerNotes?: string;
   createdAt: string;
   subOrders: SubOrderResponse[];
+  /** Chỉ có ở đơn chuyển khoản đang chờ tiền; quá hạn thì đơn tự hủy. */
+  paymentDueAt?: string | null;
   /** Chỉ có ở đơn chuyển khoản đã nhận tiền mà có phần bị hủy. */
   refundedAmount?: number | null;
   refundDue?: number | null;

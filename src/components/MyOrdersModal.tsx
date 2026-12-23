@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Loader2, Package, QrCode, X } from 'lucide-react';
 import { api, type OrderResponseData } from '../services/api';
-import { canCancel, formatShippingAddress, orderStatusLabel, paymentLabel, statusColor, statusLabel, vnd } from '../orders';
+import { canCancel, formatShippingAddress, orderStatusLabel, paymentDeadline, paymentLabel, statusColor, statusLabel, vnd } from '../orders';
 import { toast } from './Toast';
 
 interface MyOrdersModalProps {
@@ -119,6 +119,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({ onClose, onShowPay
                 <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '10px' }}>
                   <div style={row}><span>Phí vận chuyển</span><span>{vnd(order.shippingFee)}</span></div>
                   <div style={row}><span>Thanh toán</span><span>{paymentLabel(order)}</span></div>
+                  {order.paymentDueAt && <p style={{ fontSize: '12px', color: '#fbbf24', textAlign: 'right' }}>{paymentDeadline(order)}</p>}
                   <div style={row}><span style={{ whiteSpace: 'nowrap' }}>Giao đến</span><span style={{ textAlign: 'right' }}>{formatShippingAddress(order.shippingAddress)}</span></div>
                   {order.customerNotes && <div style={row}><span style={{ whiteSpace: 'nowrap' }}>Ghi chú</span><span style={{ textAlign: 'right' }}>{order.customerNotes}</span></div>}
                 </div>
