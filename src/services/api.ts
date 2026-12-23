@@ -241,6 +241,15 @@ export interface OrderResponseData {
   bankTransactionCode?: string | null;
 }
 
+export interface AppNotification {
+  id: string;
+  message: string;
+  /** Việc của shop, bấm vào thì mở Kênh người bán. */
+  forShop: boolean;
+  read: boolean;
+  createdAt: string;
+}
+
 export interface Review {
   rating: number;
   comment?: string | null;
@@ -678,6 +687,14 @@ export const api = {
 
   updateSupplierOrderStatus(subOrderId: string, status: string): Promise<ApiResult<SupplierOrder>> {
     return request<SupplierOrder>(`/sub-orders/${encodeURIComponent(subOrderId)}/status`, { method: 'PATCH', body: json({ status }) }, { requireAuth: true });
+  },
+
+  getNotifications(): Promise<ApiResult<AppNotification[]>> {
+    return request<AppNotification[]>('/orders/notifications', {}, { requireAuth: true });
+  },
+
+  markNotificationsRead(upTo: string): Promise<ApiResult<void>> {
+    return request<void>(`/orders/notifications/read?upTo=${encodeURIComponent(upTo)}`, { method: 'POST' }, { requireAuth: true });
   },
 
   getReviews(kind: 'product' | 'shop', id: string): Promise<ApiResult<Review[]>> {

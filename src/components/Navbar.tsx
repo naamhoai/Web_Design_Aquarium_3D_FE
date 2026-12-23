@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Waves, Search, ShoppingCart, Menu, X, Sparkles, User, LogOut, Package, Store } from 'lucide-react';
 import { api } from '../services/api';
+import { NotificationBell } from './NotificationBell';
 import type { UserProfile } from '../services/api';
 
 interface NavbarProps {
@@ -341,6 +342,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               <User size={15} color="#38bdf8" />
               <span>Đăng Nhập</span>
             </button>
+          )}
+
+          {currentUser && (
+            <NotificationBell key={currentUser.id} onOpen={(forShop) => (forShop ? handleLinkClick('supplier') : onOpenOrders?.())} />
           )}
 
           {/* Cart */}
