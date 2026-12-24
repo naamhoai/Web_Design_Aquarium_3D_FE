@@ -13,7 +13,7 @@ const heading: React.CSSProperties = { fontSize: '17px', fontWeight: 700, margin
 
 const SHIPPED = ['SHIPPING', 'DELIVERED', 'COMPLETED', 'DISPUTED'];
 
-/** Trang dành cho ADMIN: xác nhận tiền chuyển khoản đã về, gỡ xác nhận nhầm và ghi nhận hoàn tiền. */
+/** Admin xác nhận tiền chuyển khoản đã về, gỡ xác nhận nhầm và ghi nhận hoàn tiền. */
 export const AdminPayments: React.FC = () => {
   const [orders, setOrders] = useState<OrderResponseData[] | null>(null);
   const [confirmed, setConfirmed] = useState<OrderResponseData[]>([]);
@@ -86,9 +86,8 @@ export const AdminPayments: React.FC = () => {
   const refunds = (orders ?? []).filter((o) => o.paymentStatus === 'SUCCESS');
 
   return (
-    <div className="container" style={{ minHeight: '100vh', padding: '32px 24px 64px' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-        <h1 style={{ fontSize: '26px', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>Xác nhận thanh toán</h1>
+    <>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <Button variant="secondary" size="sm" iconLeft={<RefreshCw size={14} />} onClick={load}>Tải lại</Button>
       </div>
 
@@ -175,6 +174,6 @@ export const AdminPayments: React.FC = () => {
 
       <div style={{ marginTop: '32px' }}><CancelInProgress onCancelled={load} /></div>
       <div style={{ marginTop: '32px' }}><ClaimInbox admin /></div>
-    </div>
+    </>
   );
 };

@@ -75,9 +75,10 @@ export const Navbar: React.FC<NavbarProps> = ({
     setIsOpen(false);
   };
 
-  /** Trang làm việc riêng của shop và admin. */
+  /** Trang làm việc riêng của shop và admin; khách thì mở form đăng ký shop. */
   const portal = currentUser?.role === 'SUPPLIER' ? { id: 'supplier', label: 'Kênh người bán' }
-    : currentUser?.role === 'ADMIN' ? { id: 'admin', label: 'Xác nhận thanh toán' } : null;
+    : currentUser?.role === 'ADMIN' ? { id: 'admin', label: 'Trang quản trị' }
+      : currentUser?.role === 'CUSTOMER' ? { id: 'open-shop', label: 'Đăng ký bán hàng' } : null;
 
   // Thanh trên không đủ chỗ ở điện thoại và máy tính bảng nên các nút tài khoản nằm trong menu
   const drawerItems: { label: string; onClick?: () => void }[] = [
@@ -399,7 +400,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           {/* CTA Studio: ẩn với shop và admin để nhường chỗ cho nút trang làm việc, menu vẫn có link Studio 3D */}
-          {!portal && (
+          {portal?.id !== 'supplier' && portal?.id !== 'admin' && (
             <button
               onClick={() => handleLinkClick('customizer')}
               className="btn-primary nav-cta flex align-center gap-1"

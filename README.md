@@ -31,7 +31,7 @@ Muốn chạy cả backend lẫn frontend bằng một lệnh, clone hai repo n�
 
 | Thư mục | Nội dung |
 |---|---|
-| `src/components/` | Các màn hình: trang chủ, danh mục, giỏ hàng, đặt hàng, đăng nhập, Studio, kênh người bán (`Supplier*.tsx`), xác nhận thanh toán cho admin (`AdminPayments.tsx`) |
+| `src/components/` | Các màn hình: trang chủ, danh mục, giỏ hàng, đặt hàng, đăng nhập, Studio, đăng ký shop (`ShopRegisterModal.tsx`), kênh người bán (`Supplier*.tsx`), trang quản trị (`Admin*.tsx`) |
 | `src/studio/` | Studio 3D: dữ liệu bản thiết kế, mô hình dựng bằng code, cảnh 3D, giao diện |
 | `src/services/api.ts` | Gọi API qua gateway |
 | `src/three/` | Thành phần 3D của phiên bản Studio trước và xem sản phẩm |

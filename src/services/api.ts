@@ -337,6 +337,21 @@ export interface VariantPayload {
   originalPrice: number | null;
 }
 
+export type ShopStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED';
+
+/** Hồ sơ shop, bản đầy đủ chỉ chủ shop và admin xem được. */
+export interface Shop {
+  id: string;
+  storeName: string;
+  slug: string;
+  description?: string;
+  businessLicense?: string;
+  taxCode?: string;
+  commissionRate: number;
+  status: ShopStatus;
+  createdAt: string;
+}
+
 export interface Warehouse {
   id: string;
   name: string;
@@ -540,6 +555,11 @@ export const api = {
     if (!hasHint) return null;
     const ok = await refreshAccessToken();
     return ok ? currentUser : null;
+  },
+
+  /** Lấy lại phiên để nhận vai trò mới, ví dụ sau khi shop được duyệt. */
+  async refreshSession(): Promise<UserProfile | null> {
+    return (await refreshAccessToken()) ? currentUser : null;
   },
 
   async checkHealth(): Promise<boolean> {
@@ -759,10 +779,35 @@ export const api = {
     return request<SupplierProduct>(`/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}/toggle-active?active=${active}`, { method: 'PATCH' }, { requireAuth: true });
   },
 
+  getMyShop(): Promise<ApiResult<Shop>> {
+    return request<Shop>('/suppliers/me', {}, { requireAuth: true });
+  },
+
+  registerShop(payload: { storeName: string; slug: string; description: string; businessLicense: string; taxCode: string }): Promise<ApiResult<Shop>> {
+    return request<Shop>('/suppliers/register', { method: 'POST', body: json(payload) }, { requireAuth: true });
+  },
+
+  /** Admin: mọi shop ở mọi trạng thái. */
+  getShops(): Promise<ApiResult<Shop[]>> {
+    return request<Shop[]>('/suppliers', {}, { requireAuth: true });
+  },
+
+  /** Admin: bỏ trống commissionRate thì giữ hoa hồng cũ. */
+  setShopStatus(id: string, status: ShopStatus, commissionRate?: number): Promise<ApiResult<Shop>> {
+    const rate = commissionRate === undefined ? '' : `&commissionRate=${commissionRate}`;
+    return request<Shop>(`/suppliers/${encodeURIComponent(id)}/status?status=${status}${rate}`, { method: 'PATCH' }, { requireAuth: true });
+  },
+
   async getMyWarehouses(): Promise<ApiResult<Warehouse[]>> {
-    const shop = await request<{ id: string }>('/suppliers/me', {}, { requireAuth: true });
+    const shop = await api.getMyShop();
     if (!shop.success || !shop.data) return { success: false, status: shop.status, message: shop.message };
     return request<Warehouse[]>(`/suppliers/${encodeURIComponent(shop.data.id)}/warehouses`, {}, { requireAuth: true });
+  },
+
+  async createWarehouse(payload: { name: string; code: string; warehouseType: string; address: string; district: string; city: string; contactPhone: string }): Promise<ApiResult<Warehouse>> {
+    const shop = await api.getMyShop();
+    if (!shop.success || !shop.data) return { success: false, status: shop.status, message: shop.message };
+    return request<Warehouse>(`/suppliers/${encodeURIComponent(shop.data.id)}/warehouses`, { method: 'POST', body: json(payload) }, { requireAuth: true });
   },
 
   getWarehouseStock(warehouseId: string): Promise<ApiResult<InventoryItem[]>> {

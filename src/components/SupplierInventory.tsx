@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { api, type ApiResult, type InventoryItem, type SupplierProduct, type Warehouse } from '../services/api';
 import { Button } from './Button';
 import { toast } from './Toast';
+import { WarehouseForm } from './WarehouseForm';
 
 const card: React.CSSProperties = { background: 'rgba(15, 23, 42, 0.6)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '14px', padding: '16px', marginBottom: '14px' };
 const cell: React.CSSProperties = { padding: '10px 12px', textAlign: 'left', verticalAlign: 'middle' };
@@ -74,7 +75,7 @@ export const SupplierInventory: React.FC = () => {
 
   if (error) return <p role="alert" style={{ color: '#fca5a5', fontSize: '14px' }}>{error} <Button variant="secondary" size="sm" onClick={load}>Thử lại</Button></p>;
   if (!warehouses) return <p role="status" style={{ color: '#94a3b8', fontSize: '14px' }}>Đang tải tồn kho…</p>;
-  if (warehouses.length === 0) return <p style={{ color: '#94a3b8', fontSize: '14px' }}>Shop chưa có kho nào nên chưa nhập hàng được. Hãy liên hệ quản trị viên để thêm kho.</p>;
+  if (warehouses.length === 0) return <WarehouseForm onCreated={load} />;
 
   const sellingVariantIds = new Set(products.filter((p) => p.status === 'ACTIVE').flatMap((p) => p.variants.filter((v) => v.isActive).map((v) => v.id)));
   // Hàng đã ngừng bán thì hết cũng không cần nhắc nhập thêm

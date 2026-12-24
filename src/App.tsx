@@ -11,6 +11,7 @@ import { CheckoutModal } from './components/CheckoutModal';
 import { OrderSuccessModal } from './components/OrderSuccessModal';
 import { MyOrdersModal } from './components/MyOrdersModal';
 import { ProfileModal } from './components/ProfileModal';
+import { ShopRegisterModal } from './components/ShopRegisterModal';
 import { ToastStack, toast } from './components/Toast';
 import { api } from './services/api';
 import type { UserProfile, OrderResponseData, UserDesignResponse } from './services/api';
@@ -24,7 +25,7 @@ import {
 // Tách Three.js khỏi gói tải đầu: chỉ tải khi khách mở Studio
 const AquariumCustomizer = lazy(() => import('./components/AquariumCustomizer').then((m) => ({ default: m.AquariumCustomizer })));
 
-const AdminPayments = lazy(() => import('./components/AdminPayments').then((m) => ({ default: m.AdminPayments })));
+const AdminPortal = lazy(() => import('./components/AdminPortal').then((m) => ({ default: m.AdminPortal })));
 
 const SupplierPortal = lazy(() => import('./components/SupplierPortal').then((m) => ({ default: m.SupplierPortal })));
 
@@ -59,6 +60,7 @@ export default function App() {
   const [isOrderSuccessOpen, setIsOrderSuccessOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isShopRegisterOpen, setIsShopRegisterOpen] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<OrderResponseData | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -110,6 +112,8 @@ export default function App() {
     if (target === 'customizer') {
       setPageView('studio');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (target === 'open-shop') {
+      setIsShopRegisterOpen(true);
     } else if (target === 'supplier' || target === 'admin') {
       setPageView(target);
       window.scrollTo({ top: 0 });
@@ -230,7 +234,7 @@ export default function App() {
           </Suspense>
         ) : pageView === 'admin' && currentUser?.role === 'ADMIN' ? (
           <Suspense fallback={<div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#94a3b8' }}>Đang tải…</div>}>
-            <AdminPayments />
+            <AdminPortal />
           </Suspense>
         ) : (
           /* STORE MAIN PAGE */
@@ -241,7 +245,7 @@ export default function App() {
               onAddToCart={handleAddToCart}
               isExplodedExternal={isHeroExploded}
               onExplodeChange={setIsHeroExploded}
-              paused={isCartOpen || isCheckoutOpen || isOrderSuccessOpen || isOrdersOpen || isProfileOpen || isAuthOpen || isTelemetryOpen}
+              paused={isCartOpen || isCheckoutOpen || isOrderSuccessOpen || isOrdersOpen || isProfileOpen || isShopRegisterOpen || isAuthOpen || isTelemetryOpen}
             />
 
             {/* CATEGORIES SECTION */}
@@ -628,6 +632,13 @@ export default function App() {
       )}
 
       {isProfileOpen && currentUser && <ProfileModal user={currentUser} onClose={() => setIsProfileOpen(false)} />}
+
+      {isShopRegisterOpen && currentUser && (
+        <ShopRegisterModal
+          onClose={() => setIsShopRegisterOpen(false)}
+          onOpenPortal={() => { setIsShopRegisterOpen(false); handleNavigate('supplier'); }}
+        />
+      )}
 
       {/* Order Success & VietQR Modal */}
       <OrderSuccessModal
