@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { api, type ApiResult, type OrderResponseData } from '../services/api';
 import { formatShippingAddress, statusLabel, vnd } from '../orders';
 import { Button } from './Button';
+import { CancelInProgress } from './CancelInProgress';
 import { ClaimInbox } from './ClaimInbox';
 import { toast } from './Toast';
 
@@ -172,6 +173,7 @@ export const AdminPayments: React.FC = () => {
         </>
       )}
 
+      <div style={{ marginTop: '32px' }}><CancelInProgress onCancelled={load} /></div>
       <div style={{ marginTop: '32px' }}><ClaimInbox admin /></div>
     </div>
   );
